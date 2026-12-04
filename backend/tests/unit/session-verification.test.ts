@@ -40,6 +40,7 @@ describe('verificación privada de sesiones', () => {
     const client = clientWith(index);
     await expect(verifySessionDatabase(client)).rejects.toMatchObject({
       check,
+      diagnosticCode: 'CHECK_FAILED',
     });
     expect(client.query).toHaveBeenLastCalledWith('rollback');
   });
@@ -52,5 +53,27 @@ describe('verificación privada de sesiones', () => {
       SessionVerificationError,
     );
     await expect(verifySessionDatabase(client)).rejects.not.toThrow('secreto');
+  });
+
+  it('conserva solo el código conocido de SQL, no los detalles ni la causa', async () => {
+    const client = clientWith();
+    client.query.mockRejectedValueOnce(
+      Object.assign(new Error('postgresql://usuario:secreto@host'), {
+        code: '42501',
+        detail: 'datos privados',
+      }),
+    );
+    let caught: unknown;
+    try {
+      await verifySessionDatabase(client);
+    } catch (error: unknown) {
+      caught = error;
+    }
+    expect(caught).toMatchObject({
+      check: 'transaccion',
+      diagnosticCode: '42501',
+    });
+    expect(JSON.stringify(caught)).not.toMatch(/secreto|privados/);
+    expect(caught).not.toHaveProperty('cause');
   });
 });

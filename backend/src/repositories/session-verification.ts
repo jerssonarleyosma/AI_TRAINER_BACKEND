@@ -1,9 +1,18 @@
+import {
+  databaseDiagnosticCode,
+  type DatabaseDiagnosticCode,
+  type SessionVerificationCheck,
+} from '../utils/database-diagnostic.js';
+
 interface VerificationClient {
   query(sql: string): Promise<{ rows: Record<string, unknown>[] }>;
 }
 
 export class SessionVerificationError extends Error {
-  constructor(readonly check: string) {
+  constructor(
+    readonly check: SessionVerificationCheck,
+    readonly diagnosticCode: DatabaseDiagnosticCode = 'CHECK_FAILED',
+  ) {
     super('No se pudo verificar el almacén de sesiones.');
   }
 }
@@ -13,7 +22,7 @@ export async function verifySessionDatabase(
   client: VerificationClient,
   includeLoginLimiter = false,
 ): Promise<void> {
-  let check = 'transaccion';
+  let check: SessionVerificationCheck = 'transaccion';
   try {
     await client.query('begin read only');
     await client.query("set local statement_timeout = '3000ms'");
@@ -119,12 +128,17 @@ export async function verifySessionDatabase(
     }
     check = 'fin_transaccion';
     await client.query('rollback');
-  } catch {
+  } catch (error: unknown) {
     try {
       await client.query('rollback');
     } catch {
       // El proceso cerrará el pool; nunca publicar el error crudo del driver.
     }
-    throw new SessionVerificationError(check);
+    throw new SessionVerificationError(
+      check,
+      error instanceof SessionVerificationError
+        ? error.diagnosticCode
+        : databaseDiagnosticCode(error),
+    );
   }
 }

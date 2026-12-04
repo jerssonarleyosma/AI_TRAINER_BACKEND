@@ -1,6 +1,7 @@
 import { parseEnvironment } from '../src/config/env.js';
 import { createSessionPool } from '../src/config/session-database.js';
 import { logger } from '../src/utils/logger.js';
+import { databaseDiagnosticCode } from '../src/utils/database-diagnostic.js';
 import {
   SessionVerificationError,
   verifySessionDatabase,
@@ -39,6 +40,10 @@ try {
     JSON.stringify({
       success: false,
       check: error instanceof SessionVerificationError ? error.check : stage,
+      code:
+        error instanceof SessionVerificationError
+          ? error.diagnosticCode
+          : databaseDiagnosticCode(error),
       message:
         'Verificación fallida. No habilitar Auth. No compartir credenciales.',
     }),

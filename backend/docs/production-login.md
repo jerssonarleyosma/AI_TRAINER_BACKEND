@@ -54,6 +54,9 @@ correo, Origin exacto ni CSRF. No cambiar `NODE_ENV=production`.
    proviene de la comprobación TLS, cuenta técnica, permisos y tablas desde el
    propio runtime, no del resultado de health. Si aparece
    `auth_readiness_failed`, mantener verify/disabled y revisar configuración.
+   Ese evento incluye `check` (etapa) y `code` (código permitido); nunca
+   credenciales, mensajes crudos, host o detalles SQL. `CHECK_FAILED` indica
+   una comprobación de seguridad falsa; `UNCLASSIFIED` no adivina la causa.
 7. Verificar localmente las pruebas de límites PostgreSQL entre dos pools y
    el rechazo de cuentas sin confirmar en el adaptador oficial. Confirmar
    que la cuenta real que se usará tiene correo confirmado y que el frontend

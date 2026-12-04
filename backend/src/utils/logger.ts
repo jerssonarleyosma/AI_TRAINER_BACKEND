@@ -1,3 +1,8 @@
+import type {
+  AuthReadinessStage,
+  DatabaseDiagnosticCode,
+} from './database-diagnostic.js';
+
 interface LogEntry {
   event:
     | 'server_started'
@@ -9,6 +14,8 @@ interface LogEntry {
     | 'auth_readiness_failed';
   statusCode?: number;
   port?: number;
+  check?: AuthReadinessStage;
+  code?: DatabaseDiagnosticCode;
 }
 
 export interface Logger {
