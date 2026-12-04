@@ -2,6 +2,10 @@
 
 ## Estado
 
+Para el nuevo alcance de login limitado y la comprobación desde Vercel, consulta
+[production-login.md](production-login.md). El bloqueo sigue siendo el valor
+por defecto; los pasos remotos requieren aprobación y verificación.
+
 Implementado y probado localmente: `me`, refresh, logout, middleware de
 autenticación, coordinación PostgreSQL, cifrado de tokens y aislamiento de la
 recuperación. **No se aplicó la nueva migración ni se creó una cuenta técnica
@@ -140,6 +144,44 @@ Igualmente, un reset puede haber cambiado la contraseña aunque el paso posterio
 falle: iniciar un nuevo flujo, no suponer que el error revierte Auth.
 
 ## Configuración técnica (no ejecutada)
+
+### Verificación privada de la conexión configurada
+
+El comando `npm run verify:sessions` no abre una ruta HTTP ni habilita Auth.
+Usa el mismo pool y la misma validación de entorno que la aplicación. Exige
+`NODE_ENV=production`, valida TLS con certificado verificado y ejecuta consultas
+en una transacción de solo lectura: cuenta técnica, permisos, RLS, columnas y
+función privada. No recupera filas de usuarios o sesiones ni imprime errores
+crudos del driver. No crea cuentas, envía correos o ejecuta migraciones.
+
+Desde `backend/`, con tu propia sesión de Vercel y confirmando que seleccionas
+el proyecto **backend** existente:
+
+```bash
+npx vercel@latest link
+npx vercel@latest env pull .env.vercel-verification --environment=production
+npm run verify:sessions
+# Tras preparar también la tabla de límites de login:
+# npm run verify:sessions -- --login
+```
+
+Antes del último comando, revisa localmente que el archivo contiene
+`NODE_ENV=production`, el `APP_URL` HTTPS del frontend y las variables de sesiones.
+Si falta `NODE_ENV`, agrégalo al archivo local. Si Vercel no permite descargar
+un secreto sensible, introdúcelo únicamente en ese archivo local desde tu
+gestor de secretos; no lo publiques ni lo pases como argumento de terminal.
+El archivo `.env.vercel-verification` ya está excluido de Git por `.env.*`;
+no lo adjuntes a capturas ni lo subas al repositorio. Elimínalo cuando termines.
+
+Este comando accede al destino real configurado: ejecútalo solo cuando esté
+autorizada esa comprobación de lectura. Se prepara aquí, pero **no se ejecuta
+automáticamente** durante build, arranque, health ni pruebas unitarias.
+
+Un resultado correcto desde tu computadora comprueba acceso desde esa red,
+**no desde Vercel Functions**. Tampoco demuestra la aplicación efectiva de todas
+las políticas RLS, las escrituras, concurrencia, correo, cookies, Origin o CSRF.
+No permite retirar `AUTH_NOT_READY`: siguen pendientes la prueba de ejecución
+en el entorno desplegado y los demás criterios de habilitación.
 
 ### 1. Autorizar y verificar el entorno
 

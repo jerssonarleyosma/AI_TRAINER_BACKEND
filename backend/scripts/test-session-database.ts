@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import { verifySessionDatabase } from '../src/repositories/session-verification.js';
+import { PostgresLoginRateLimiter } from '../src/repositories/login-rate-limit.repository.js';
+import { PostgresAuthReadiness } from '../src/services/auth-readiness.service.js';
 import { Pool } from 'pg';
 import { AuthProviderError } from '../src/errors/auth-provider-error.js';
 import { PostgresSessionRepository } from '../src/repositories/session.repository.js';
@@ -134,6 +137,60 @@ function pass(message: string) {
 }
 
 try {
+  const verificationClient = await firstPool.connect();
+  try {
+    await verifySessionDatabase(verificationClient, true);
+  } finally {
+    verificationClient.release();
+  }
+  console.info('PASS: verificación privada con PostgreSQL local real');
+  const readiness = new PostgresAuthReadiness(firstPool, {
+    info() {},
+    error() {},
+  });
+  await readiness.check();
+  await assert.rejects(
+    new PostgresAuthReadiness(owner, { info() {}, error() {} }).check(),
+    { code: 'AUTH_NOT_READY', statusCode: 503 },
+  );
+  const firstLimiter = new PostgresLoginRateLimiter(firstPool, '5'.repeat(64));
+  const secondLimiter = new PostgresLoginRateLimiter(
+    secondPool,
+    '5'.repeat(64),
+  );
+  const accountAttempts = await Promise.all(
+    Array.from({ length: 8 }, (_, index) =>
+      (index % 2 ? firstLimiter : secondLimiter).consume('OWNER@example.test'),
+    ),
+  );
+  assert.equal(accountAttempts.filter((attempt) => attempt.allowed).length, 5);
+  assert(accountAttempts.every((attempt) => attempt.retryAfter > 0));
+  const globalAttempts = await Promise.all(
+    Array.from({ length: 65 }, (_, index) =>
+      (index % 2 ? firstLimiter : secondLimiter).consume(
+        `account-${index}@example.test`,
+      ),
+    ),
+  );
+  assert.equal(globalAttempts.filter((attempt) => attempt.allowed).length, 52);
+  const buckets = await owner.query<{ bucket_key: string }>(
+    'select bucket_key from app_private.login_rate_limits',
+  );
+  assert(buckets.rows.every((row) => /^[a-f0-9]{64}$/.test(row.bucket_key)));
+  await owner.query(`
+    update app_private.login_rate_limits
+    set window_ends_at = clock_timestamp() - interval '1 second'
+  `);
+  assert((await secondLimiter.consume('owner@example.test')).allowed);
+  await assert.rejects(
+    new PostgresLoginRateLimiter(owner, '5'.repeat(64)).consume(
+      'owner@example.test',
+    ),
+    { code: 'AUTH_UNAVAILABLE', statusCode: 503 },
+  );
+  pass(
+    'Límite de login compartido entre dos pools, expiración y fallo cerrado',
+  );
   // Dos pools independientes representan dos instancias de Vercel.
   const session = await first.start(old, 'login');
   const encrypted = await stored(session.cookie);

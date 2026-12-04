@@ -17,7 +17,9 @@
     "format:check": "prettier --check .",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:db": "node --import tsx scripts/test-database.ts"
+    "test:db": "node --import tsx scripts/test-database.ts",
+    "verify:sessions": "node --env-file=.env.vercel-verification --import tsx scripts/verify-sessions.ts",
+    "verify:auth-proxy": "node --import tsx scripts/verify-auth-proxy.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.120.0",

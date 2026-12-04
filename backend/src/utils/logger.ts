@@ -4,7 +4,9 @@ interface LogEntry {
     | 'server_closed'
     | 'startup_failed'
     | 'request_failed'
-    | 'session_storage_failed';
+    | 'session_storage_failed'
+    | 'auth_readiness_passed'
+    | 'auth_readiness_failed';
   statusCode?: number;
   port?: number;
 }

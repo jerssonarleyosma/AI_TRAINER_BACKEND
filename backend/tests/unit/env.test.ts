@@ -10,6 +10,7 @@ describe('Configuración de entorno', () => {
   it('usa valores locales y exige configuración de Supabase', () => {
     expect(parseTestEnvironment()).toEqual({
       NODE_ENV: 'development',
+      AUTH_PRODUCTION_MODE: 'disabled',
       PORT: 3000,
       APP_URL: 'http://localhost:3000',
       ...testSupabaseEnvironment,
@@ -48,6 +49,12 @@ describe('Configuración de entorno', () => {
 
   it('rechaza entornos desconocidos', () => {
     expect(() => parseTestEnvironment({ NODE_ENV: 'unknown' })).toThrow();
+  });
+
+  it('rechaza modos de Auth desconocidos en lugar de habilitar por coerción', () => {
+    expect(() =>
+      parseTestEnvironment({ AUTH_PRODUCTION_MODE: 'true' }),
+    ).toThrow('AUTH_PRODUCTION_MODE');
   });
 
   it.each(['', 'short', 'x'.repeat(64), '0'.repeat(63)])(

@@ -16,24 +16,59 @@ import { AuthCookies } from '../utils/auth-cookies.js';
 import { authenticate } from '../middlewares/authenticate.js';
 import type { SessionService } from '../services/session.service.js';
 import { z } from 'zod';
+import type { AuthReadiness } from '../services/auth-readiness.service.js';
+import type { LoginRateLimiter } from '../repositories/login-rate-limit.repository.js';
+import { limitLoginAttempts } from '../middlewares/login-rate-limit.js';
+
+const productionLoginRoutes = new Set([
+  'GET /csrf',
+  'GET /me',
+  'POST /login',
+  'POST /refresh',
+  'POST /logout',
+]);
 
 export function createAuthRouter(
   config: Environment,
   service: AuthService,
   sessions: SessionService,
+  production?: { readiness: AuthReadiness; limiter: LoginRateLimiter },
 ): Router {
   const router = Router();
   const cookies = new AuthCookies(config);
   const controller = new AuthController(service, cookies, sessions);
-  router.use((_request, response, next) => {
+  router.use(async (request, response, next) => {
     response.setHeader('Cache-Control', 'private, no-store');
     response.setHeader('Pragma', 'no-cache');
     if (config.NODE_ENV === 'production') {
-      throw new AppError(
-        503,
-        'AUTH_NOT_READY',
-        'Autenticación no habilitada en producción',
+      const loginRoute = productionLoginRoutes.has(
+        `${request.method} ${request.path}`,
       );
+      if (
+        config.AUTH_PRODUCTION_MODE === 'disabled' ||
+        !production ||
+        !loginRoute
+      ) {
+        throw new AppError(
+          503,
+          'AUTH_NOT_READY',
+          'Autenticación no habilitada en producción',
+        );
+      }
+      await production.readiness.check();
+      if (
+        config.AUTH_PRODUCTION_MODE === 'verify' &&
+        !(
+          (request.method === 'GET' && request.path === '/csrf') ||
+          (request.method === 'POST' && request.path === '/login')
+        )
+      ) {
+        throw new AppError(
+          503,
+          'AUTH_NOT_READY',
+          'Autenticación no habilitada en producción',
+        );
+      }
     }
     next();
   });
@@ -53,7 +88,28 @@ export function createAuthRouter(
     controller.logout,
   );
   router.post('/register', csrf, validate(registerSchema), controller.register);
-  router.post('/login', csrf, validate(loginSchema), controller.login);
+  router.post(
+    '/login',
+    csrf,
+    validate(loginSchema),
+    (_request, _response, next) => {
+      if (
+        config.NODE_ENV === 'production' &&
+        config.AUTH_PRODUCTION_MODE !== 'login_only'
+      ) {
+        throw new AppError(
+          503,
+          'AUTH_NOT_READY',
+          'Autenticación no habilitada en producción',
+        );
+      }
+      next();
+    },
+    ...(config.NODE_ENV === 'production' && production
+      ? [limitLoginAttempts(production.limiter)]
+      : []),
+    controller.login,
+  );
   router.get('/confirm', validate(confirmSchema, 'query'), controller.confirm);
   router.post(
     '/forgot-password',

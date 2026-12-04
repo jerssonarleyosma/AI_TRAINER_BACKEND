@@ -41,6 +41,9 @@ export const envSchema = z
     NODE_ENV: z
       .enum(['development', 'test', 'production'])
       .default('development'),
+    AUTH_PRODUCTION_MODE: z
+      .enum(['disabled', 'verify', 'login_only'])
+      .default('disabled'),
     PORT: z.coerce.number().int().min(1).max(65535).default(3000),
     APP_URL: httpOriginSchema.default('http://localhost:3000'),
     SUPABASE_URL: httpOriginSchema.refine((value) => {

@@ -14,6 +14,14 @@ import { PostgresSessionRepository } from './repositories/session.repository.js'
 import { SessionService } from './services/session.service.js';
 import { SessionCrypto } from './utils/session-crypto.js';
 import type { SessionGateway, SessionStore } from './types/session.js';
+import {
+  PostgresAuthReadiness,
+  type AuthReadiness,
+} from './services/auth-readiness.service.js';
+import {
+  PostgresLoginRateLimiter,
+  type LoginRateLimiter,
+} from './repositories/login-rate-limit.repository.js';
 
 export function createApp(
   log: Logger = logger,
@@ -21,6 +29,8 @@ export function createApp(
     authGateway?: AuthGateway;
     sessionGateway?: SessionGateway;
     sessionStore?: SessionStore;
+    authReadiness?: AuthReadiness;
+    loginRateLimiter?: LoginRateLimiter;
   } = {},
 ) {
   const config = parseEnvironment(process.env);
@@ -44,7 +54,16 @@ export function createApp(
       ? new SessionCrypto(config.SESSION_ENCRYPTION_KEY)
       : null,
   );
-  app.use('/api/auth', createAuthRouter(config, auth, sessions));
+  app.use(
+    '/api/auth',
+    createAuthRouter(config, auth, sessions, {
+      readiness:
+        dependencies.authReadiness ?? new PostgresAuthReadiness(pool, log),
+      limiter:
+        dependencies.loginRateLimiter ??
+        new PostgresLoginRateLimiter(pool, config.AUTH_COOKIE_SECRET),
+    }),
+  );
   app.use('/api', apiRouter);
   app.use(notFound);
   app.use(createErrorHandler(log));
