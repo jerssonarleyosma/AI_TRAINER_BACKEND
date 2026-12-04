@@ -38,7 +38,7 @@ Desde la raíz del repositorio:
 
 ```bash
 nvm use
-cd backend
+c
 npm ci
 cp -n .env.example .env
 # Completa SUPABASE_URL y SUPABASE_PUBLISHABLE_KEY en .env antes de iniciar.
