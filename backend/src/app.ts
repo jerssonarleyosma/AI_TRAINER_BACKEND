@@ -1,5 +1,5 @@
 import express from 'express';
-import helmet from 'helmet';
+import { securityHeaders } from './middlewares/security-headers.js';
 import { parseEnvironment } from './config/env.js';
 import { createErrorHandler } from './middlewares/error-handler.js';
 import { notFound } from './middlewares/not-found.js';
@@ -26,7 +26,7 @@ export function createApp(
   const config = parseEnvironment(process.env);
   const app = express();
   app.disable('x-powered-by');
-  app.use(helmet());
+  app.use(securityHeaders());
   app.use(express.json({ limit: '16kb', inflate: false }));
   const provider = new SupabaseAuthRepository(config);
   const gateway = dependencies.authGateway ?? provider;
