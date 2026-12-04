@@ -1,0 +1,37 @@
+interface LogEntry {
+  event:
+    | 'server_started'
+    | 'server_closed'
+    | 'startup_failed'
+    | 'request_failed'
+    | 'session_storage_failed';
+  statusCode?: number;
+  port?: number;
+}
+
+export interface Logger {
+  info(entry: LogEntry): void;
+  error(entry: LogEntry): void;
+}
+
+// La interfaz solo acepta campos permitidos, nunca solicitudes o errores crudos.
+export const logger: Logger = {
+  info(entry) {
+    console.info(
+      JSON.stringify({
+        ...entry,
+        level: 'info',
+        time: new Date().toISOString(),
+      }),
+    );
+  },
+  error(entry) {
+    console.error(
+      JSON.stringify({
+        ...entry,
+        level: 'error',
+        time: new Date().toISOString(),
+      }),
+    );
+  },
+};
