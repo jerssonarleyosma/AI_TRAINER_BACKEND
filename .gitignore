@@ -8,3 +8,5 @@ coverage/
 !.env.example
 *.log
 *.tsbuildinfo
+.vercel
+.env*
