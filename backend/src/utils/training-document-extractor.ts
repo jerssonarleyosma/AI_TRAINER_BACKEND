@@ -1,10 +1,7 @@
-import { createRequire } from 'node:module';
 import mammoth from 'mammoth';
-import type parsePdf from 'pdf-parse';
+import pdfParse from 'pdf-parse/lib/pdf-parse.js';
 import { AppError } from '../errors/app-error.js';
 import type { CreateUploadInput } from '../schemas/training.schema.js';
-
-const pdfParse = createRequire(import.meta.url)('pdf-parse') as typeof parsePdf;
 
 export async function extractTrainingText(
   file: Buffer,
