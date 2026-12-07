@@ -14,6 +14,7 @@ import { equalSecrets } from '../utils/signed-value.js';
 import { randomBytes } from 'node:crypto';
 import type { SessionService } from '../services/session.service.js';
 import type { AuthContext } from '../types/session.js';
+import type { UserRoleReader } from '../types/roles.js';
 
 type ValidatedHandler<T> = RequestHandler<
   Record<string, string>,
@@ -28,6 +29,7 @@ export class AuthController {
     private readonly service: AuthService,
     private readonly cookies: AuthCookies,
     private readonly sessions: SessionService,
+    private readonly userRoles: UserRoleReader,
   ) {}
 
   csrf: RequestHandler = (request, response) => {
@@ -142,10 +144,15 @@ export class AuthController {
     unknown,
     Record<string, unknown>,
     { auth: AuthContext }
-  > = (_request, response) => {
+  > = async (_request, response) => {
+    const auth = response.locals.auth;
+    const roles = await this.userRoles.getForUser(
+      auth.user.id,
+      auth.accessToken,
+    );
     response.json({
       success: true,
-      data: { user: response.locals.auth.user },
+      data: { user: { ...auth.user, roles } },
       message: 'Usuario autenticado',
     });
   };

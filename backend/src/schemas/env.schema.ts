@@ -71,6 +71,9 @@ export const envSchema = z
     SESSION_DATABASE_CA: optionalValue(
       z.string().max(16384).includes('-----BEGIN CERTIFICATE-----'),
     ),
+    AI_PROVIDER: optionalValue(z.enum(['openai'])),
+    AI_API_KEY: optionalValue(z.string().trim().min(1).max(4096)),
+    AI_MODEL: optionalValue(z.string().trim().min(1).max(100)),
   })
   .superRefine((value, context) => {
     if (
@@ -98,6 +101,18 @@ export const envSchema = z
         code: 'custom',
         path: ['SESSION_ENCRYPTION_KEY'],
         message: 'No reutilices la clave de CSRF para cifrar sesiones.',
+      });
+    }
+    const aiConfigurationCount = [
+      value.AI_PROVIDER,
+      value.AI_API_KEY,
+      value.AI_MODEL,
+    ].filter(Boolean).length;
+    if (aiConfigurationCount !== 0 && aiConfigurationCount !== 3) {
+      context.addIssue({
+        code: 'custom',
+        path: ['AI_API_KEY'],
+        message: 'Configura AI_PROVIDER, AI_API_KEY y AI_MODEL juntos.',
       });
     }
   });

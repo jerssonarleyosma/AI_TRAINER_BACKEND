@@ -15,6 +15,11 @@ const credentials = {
 };
 const csrfSchema = z.object({ data: z.object({ csrfToken: z.string() }) });
 const errorSchema = z.object({ error: z.object({ code: z.string() }) });
+const userRolesSchema = z.object({
+  data: z.object({
+    user: z.object({ roles: z.array(z.string()) }),
+  }),
+});
 
 function errorCode(response: Response): string {
   return errorSchema.parse(response.body).error.code;
@@ -38,6 +43,9 @@ function harness(mode = 'login_only') {
   const limiter = {
     consume: vi.fn().mockResolvedValue({ allowed: true, retryAfter: 900 }),
   };
+  const userRoleReader = {
+    getForUser: vi.fn().mockResolvedValue(['asesor']),
+  };
   const app = createApp(
     { info: vi.fn(), error: vi.fn() },
     {
@@ -46,9 +54,10 @@ function harness(mode = 'login_only') {
       sessionStore: new TestSessionStore(),
       authReadiness: readiness,
       loginRateLimiter: limiter,
+      userRoleReader,
     },
   );
-  return { app, gateway, readiness, limiter };
+  return { app, gateway, readiness, limiter, userRoleReader };
 }
 
 async function csrf(app: ReturnType<typeof createApp>, session?: string) {
@@ -117,7 +126,7 @@ describe('Login limitado de producción (proveedor y almacén simulados)', () =>
   });
 
   it('login, me, refresh y logout conservan cookies seguras y CSRF contextual', async () => {
-    const { app, gateway, limiter } = harness();
+    const { app, gateway, limiter, userRoleReader } = harness();
     const before = await csrf(app);
     const login = await request(app)
       .post('/api/auth/login')
@@ -144,6 +153,8 @@ describe('Login limitado de producción (proveedor y almacén simulados)', () =>
       .set('Cookie', session)
       .expect(200);
     expect(me.headers['cache-control']).toBe('private, no-store');
+    expect(userRolesSchema.parse(me.body).data.user.roles).toEqual(['asesor']);
+    expect(userRoleReader.getForUser).toHaveBeenCalledOnce();
     await request(app)
       .post('/api/auth/refresh')
       .set('Origin', origin)

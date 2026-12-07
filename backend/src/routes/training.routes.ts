@@ -1,0 +1,105 @@
+import express, { Router } from 'express';
+import { TrainingController } from '../controllers/training.controller.js';
+import { AuthCookies } from '../utils/auth-cookies.js';
+import { authenticate } from '../middlewares/authenticate.js';
+import { requireCsrf } from '../middlewares/csrf.js';
+import { requireRole } from '../middlewares/require-role.middleware.js';
+import { validate } from '../middlewares/validate.js';
+import type { Environment } from '../schemas/env.schema.js';
+import {
+  createUploadSchema,
+  emptyObjectSchema,
+  lessonUpdateSchema,
+  quizUpdateSchema,
+  quizSubmissionSchema,
+} from '../schemas/training.schema.js';
+import type { SessionService } from '../services/session.service.js';
+import type { TrainingIngestionService } from '../services/training-ingestion.service.js';
+import type { UserRoleReader } from '../types/roles.js';
+
+const managers = ['admin', 'formador'] as const;
+const allTrainingRoles = ['admin', 'formador', 'asesor'] as const;
+
+export function createTrainingRouter(
+  config: Environment,
+  sessions: SessionService,
+  userRoles: UserRoleReader,
+  service: TrainingIngestionService,
+): Router {
+  const router = Router();
+  const cookies = new AuthCookies(config);
+  const csrf = requireCsrf(config.APP_URL, cookies);
+  const controller = new TrainingController(service);
+
+  router.use(
+    (_request, response, next) => {
+      response.setHeader('Cache-Control', 'private, no-store');
+      response.setHeader('Pragma', 'no-cache');
+      next();
+    },
+    express.json({ limit: '64kb', inflate: false }),
+    authenticate(sessions, cookies),
+  );
+
+  router.get(
+    '/documents',
+    requireRole(userRoles, allTrainingRoles),
+    controller.listDocuments,
+  );
+  router.post(
+    '/documents/upload-url',
+    csrf,
+    requireRole(userRoles, managers),
+    validate(createUploadSchema),
+    controller.uploadUrl,
+  );
+  router.post(
+    '/documents/:id/process',
+    csrf,
+    requireRole(userRoles, managers),
+    validate(emptyObjectSchema),
+    controller.process,
+  );
+  router.patch(
+    '/documents/:id/publish',
+    csrf,
+    requireRole(userRoles, managers),
+    validate(emptyObjectSchema),
+    controller.publish,
+  );
+  router.get(
+    '/documents/:id/curriculum',
+    requireRole(userRoles, allTrainingRoles),
+    controller.curriculum,
+  );
+  router.patch(
+    '/documents/:id/lessons/:lessonId',
+    csrf,
+    requireRole(userRoles, managers),
+    validate(lessonUpdateSchema),
+    controller.updateLesson,
+  );
+  router.patch(
+    '/documents/:id/quizzes/:quizId',
+    csrf,
+    requireRole(userRoles, managers),
+    validate(quizUpdateSchema),
+    controller.updateQuiz,
+  );
+  router.post(
+    '/lessons/:lessonId/checkpoint',
+    csrf,
+    requireRole(userRoles, allTrainingRoles),
+    validate(quizSubmissionSchema),
+    controller.submitCheckpoint,
+  );
+  router.post(
+    '/quizzes/:quizId/submit',
+    csrf,
+    requireRole(userRoles, allTrainingRoles),
+    validate(quizSubmissionSchema),
+    controller.submitQuiz,
+  );
+
+  return router;
+}

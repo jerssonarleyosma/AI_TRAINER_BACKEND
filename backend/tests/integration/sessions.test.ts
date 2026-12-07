@@ -30,6 +30,9 @@ async function harness() {
       authGateway: gateway,
       sessionGateway: gateway,
       sessionStore: store,
+      userRoleReader: {
+        getForUser: vi.fn().mockResolvedValue(['admin']),
+      },
     },
   );
   const agent = request.agent(app);
@@ -53,12 +56,12 @@ async function harness() {
 }
 
 describe('API de sesiones', () => {
-  it('me devuelve solo el usuario y nunca tokens, hashes ni metadata', async () => {
+  it('me devuelve identidad y roles, nunca tokens, hashes ni metadata', async () => {
     const { agent } = await harness();
     const response = await agent.get('/api/auth/me').expect(200);
     expect(response.body).toEqual({
       success: true,
-      data: { user: testIdentity().user },
+      data: { user: { ...testIdentity().user, roles: ['admin'] } },
       message: 'Usuario autenticado',
     });
     expect(response.headers['set-cookie']).toBeUndefined();

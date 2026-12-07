@@ -19,6 +19,7 @@ import { z } from 'zod';
 import type { AuthReadiness } from '../services/auth-readiness.service.js';
 import type { LoginRateLimiter } from '../repositories/login-rate-limit.repository.js';
 import { limitLoginAttempts } from '../middlewares/login-rate-limit.js';
+import type { UserRoleReader } from '../types/roles.js';
 
 const productionLoginRoutes = new Set([
   'GET /csrf',
@@ -32,11 +33,12 @@ export function createAuthRouter(
   config: Environment,
   service: AuthService,
   sessions: SessionService,
-  production?: { readiness: AuthReadiness; limiter: LoginRateLimiter },
+  production: { readiness: AuthReadiness; limiter: LoginRateLimiter },
+  userRoles: UserRoleReader,
 ): Router {
   const router = Router();
   const cookies = new AuthCookies(config);
-  const controller = new AuthController(service, cookies, sessions);
+  const controller = new AuthController(service, cookies, sessions, userRoles);
   router.use(async (request, response, next) => {
     response.setHeader('Cache-Control', 'private, no-store');
     response.setHeader('Pragma', 'no-cache');
