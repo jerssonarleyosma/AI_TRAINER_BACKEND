@@ -34,6 +34,9 @@ import { AdminDashboardService } from './services/admin-dashboard.service.js';
 import type { AdminDashboardSummaryReader } from './types/admin-summary.js';
 import { SupabaseAdminRolesRepository } from './repositories/admin-roles.repository.js';
 import type { AdminRoleDirectoryReader } from './types/admin-directory.js';
+import { SupabaseTrainingRagRepository } from './repositories/training-rag.repository.js';
+import { TrainingRagService } from './services/training-rag.service.js';
+import type { RagResponder } from './types/rag.js';
 
 export function createApp(
   log: Logger = logger,
@@ -47,6 +50,8 @@ export function createApp(
     trainingService?: TrainingIngestionService;
     adminDashboard?: AdminDashboardSummaryReader;
     adminRoleDirectory?: AdminRoleDirectoryReader;
+    ragService?: RagResponder;
+    ragRateLimiter?: LoginRateLimiter;
   } = {},
 ) {
   const config = parseEnvironment(process.env);
@@ -98,7 +103,18 @@ export function createApp(
   );
   app.use(
     '/api/training',
-    createTrainingRouter(config, sessions, userRoleReader, trainingService),
+    createTrainingRouter(config, sessions, userRoleReader, trainingService, {
+      service:
+        dependencies.ragService ??
+        new TrainingRagService(
+          new SupabaseTrainingRagRepository(config),
+          new OpenAiTrainingAiService(config),
+          userRoleReader,
+        ),
+      limiter:
+        dependencies.ragRateLimiter ??
+        new PostgresLoginRateLimiter(pool, config.AUTH_COOKIE_SECRET, 'rag'),
+    }),
   );
   app.use(express.json({ limit: '16kb', inflate: false }));
   app.use(

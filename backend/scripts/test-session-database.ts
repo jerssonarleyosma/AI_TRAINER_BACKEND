@@ -173,6 +173,28 @@ try {
     ),
   );
   assert.equal(globalAttempts.filter((attempt) => attempt.allowed).length, 52);
+  // El presupuesto RAG comparte tabla, pero no las claves ni contadores de login.
+  const firstRagLimiter = new PostgresLoginRateLimiter(
+    firstPool,
+    '5'.repeat(64),
+    'rag',
+  );
+  const secondRagLimiter = new PostgresLoginRateLimiter(
+    secondPool,
+    '5'.repeat(64),
+    'rag',
+  );
+  const ragAttempts = await Promise.all(
+    Array.from({ length: 12 }, (_, index) =>
+      (index % 2 ? firstRagLimiter : secondRagLimiter).consume(userId),
+    ),
+  );
+  assert.equal(ragAttempts.filter((attempt) => attempt.allowed).length, 10);
+  assert.equal(
+    (await firstLimiter.consume('owner@example.test')).allowed,
+    false,
+  );
+  pass('RAG: cuota compartida por usuario entre pools, separada de login');
   const buckets = await owner.query<{ bucket_key: string }>(
     'select bucket_key from app_private.login_rate_limits',
   );

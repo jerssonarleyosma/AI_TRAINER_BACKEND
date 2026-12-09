@@ -16,6 +16,15 @@ import {
 import type { SessionService } from '../services/session.service.js';
 import type { TrainingIngestionService } from '../services/training-ingestion.service.js';
 import type { UserRoleReader } from '../types/roles.js';
+import type { RagResponder } from '../types/rag.js';
+import type { LoginRateLimiter } from '../repositories/login-rate-limit.repository.js';
+import { TrainingRagController } from '../controllers/training-rag.controller.js';
+import {
+  ragDocumentParamsSchema,
+  ragQuestionSchema,
+} from '../schemas/rag.schema.js';
+import { limitRagQuestions } from '../middlewares/rag-rate-limit.js';
+import { AppError } from '../errors/app-error.js';
 
 const managers = ['admin', 'formador'] as const;
 const allTrainingRoles = ['admin', 'formador', 'asesor'] as const;
@@ -25,6 +34,7 @@ export function createTrainingRouter(
   sessions: SessionService,
   userRoles: UserRoleReader,
   service: TrainingIngestionService,
+  rag?: { service: RagResponder; limiter: LoginRateLimiter },
 ): Router {
   const router = Router();
   const cookies = new AuthCookies(config);
@@ -39,6 +49,25 @@ export function createTrainingRouter(
     },
     express.json({ limit: '64kb', inflate: false }),
     authenticate(sessions, cookies),
+  );
+
+  router.post(
+    '/documents/:id/questions',
+    (_request, _response, next) => {
+      if (!config.RAG_ENABLED || !rag) {
+        throw new AppError(503, 'RAG_NOT_READY', 'RAG no habilitado.');
+      }
+      next();
+    },
+    csrf,
+    validate(ragDocumentParamsSchema, 'params'),
+    validate(ragQuestionSchema),
+    ...(rag
+      ? [
+          limitRagQuestions(rag.limiter),
+          new TrainingRagController(rag.service).ask,
+        ]
+      : []),
   );
 
   router.get(

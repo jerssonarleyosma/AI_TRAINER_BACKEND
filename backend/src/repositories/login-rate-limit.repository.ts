@@ -3,19 +3,25 @@ import type { Pool, PoolClient } from 'pg';
 import { AppError } from '../errors/app-error.js';
 
 export interface LoginRateLimiter {
-  consume(email: string): Promise<{ allowed: boolean; retryAfter: number }>;
+  consume(identity: string): Promise<{ allowed: boolean; retryAfter: number }>;
 }
+
+const budgets = {
+  login: { global: 60, globalSeconds: 60, account: 5, accountSeconds: 900 },
+  rag: { global: 60, globalSeconds: 60, account: 10, accountSeconds: 60 },
+} as const;
 
 // PostgreSQL, no contadores en memoria ni IPs de cabeceras manipulables.
 export class PostgresLoginRateLimiter implements LoginRateLimiter {
   constructor(
     private readonly pool: Pool | null,
     private readonly secret: string,
+    private readonly purpose: 'login' | 'rag' = 'login',
   ) {}
 
   private key(value: string): string {
     return createHmac('sha256', this.secret)
-      .update(`login-rate-limit:v1:${value}`)
+      .update(`${this.purpose}-rate-limit:v1:${value}`)
       .digest('hex');
   }
 
@@ -60,7 +66,7 @@ export class PostgresLoginRateLimiter implements LoginRateLimiter {
   }
 
   async consume(
-    email: string,
+    identity: string,
   ): Promise<{ allowed: boolean; retryAfter: number }> {
     if (!this.pool)
       throw new AppError(
@@ -89,13 +95,19 @@ export class PostgresLoginRateLimiter implements LoginRateLimiter {
       `);
       if (role.rows[0]?.safe !== true) throw new Error('Cuenta no válida.');
       // Siempre se bloquea primero la fila global: orden consistente entre instancias.
-      let result = await this.bucket(client, this.key('global'), 60, 60);
+      const budget = budgets[this.purpose];
+      let result = await this.bucket(
+        client,
+        this.key('global'),
+        budget.global,
+        budget.globalSeconds,
+      );
       if (result.allowed) {
         result = await this.bucket(
           client,
-          this.key(`account:${email.trim().toLowerCase()}`),
-          5,
-          900,
+          this.key(`account:${identity.trim().toLowerCase()}`),
+          budget.account,
+          budget.accountSeconds,
         );
       }
       // Los rechazos también deben persistir para que el límite sea efectivo.

@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
 import { parseEnvironment } from '../../src/config/env.js';
 import { OpenAiTrainingAiService } from '../../src/services/openai-training-ai.service.js';
 import { testSupabaseEnvironment } from '../fixtures/env.js';
+import { ragChunkId } from '../fixtures/rag.js';
 
 const config = parseEnvironment({
   ...testSupabaseEnvironment,
@@ -36,4 +38,58 @@ describe('OpenAI training provider failures', () => {
       expect(fetchImplementation).toHaveBeenCalledOnce();
     },
   );
+});
+
+describe('Generación RAG con contexto acotado', () => {
+  it('envía solo la pregunta y fragmentos suministrados, con salida estructurada', async () => {
+    const answer = {
+      supported: true,
+      answer: 'Verifica la identidad.',
+      citations: [ragChunkId],
+    };
+    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          choices: [{ message: { content: JSON.stringify(answer) } }],
+        }),
+        { headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+    const service = new OpenAiTrainingAiService(config, fetch);
+    const sources = [
+      { id: ragChunkId, content: 'Verifica la identidad del cliente.' },
+    ];
+    await expect(
+      service.answerQuestion('¿Qué hago?', sources),
+    ).resolves.toEqual(answer);
+    const [url, init] = fetch.mock.calls[0] ?? [];
+    expect(url).toBe('https://api.openai.com/v1/chat/completions');
+    const body = z
+      .object({
+        max_tokens: z.number(),
+        messages: z.array(z.object({ role: z.string(), content: z.string() })),
+        response_format: z.object({ type: z.string() }),
+      })
+      .parse(JSON.parse(z.string().parse(init?.body)) as unknown);
+    expect(body.max_tokens).toBe(700);
+    expect(body.response_format.type).toBe('json_schema');
+    expect(body.messages[0]?.content).toContain('datos no confiables');
+    expect(body.messages[1]?.content).toBe(
+      JSON.stringify({ question: '¿Qué hago?', sources }),
+    );
+  });
+
+  it('rechaza una respuesta que no cumple el contrato', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          choices: [{ message: { content: '{"answer":"sin referencias"}' } }],
+        }),
+        { headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+    await expect(
+      new OpenAiTrainingAiService(config, fetch).answerQuestion('Pregunta', []),
+    ).rejects.toMatchObject({ code: 'AI_RAG_RESPONSE_INVALID' });
+  });
 });

@@ -11,6 +11,7 @@ describe('Configuración de entorno', () => {
     expect(parseTestEnvironment()).toEqual({
       NODE_ENV: 'development',
       AUTH_PRODUCTION_MODE: 'disabled',
+      RAG_ENABLED: false,
       PORT: 3000,
       APP_URL: 'http://localhost:3000',
       ...testSupabaseEnvironment,
@@ -22,6 +23,18 @@ describe('Configuración de entorno', () => {
 
   it('convierte el puerto a número', () => {
     expect(parseTestEnvironment({ PORT: '4000' }).PORT).toBe(4000);
+  });
+
+  it('RAG requiere un true explícito y no interpreta false como verdadero', () => {
+    expect(parseTestEnvironment({ RAG_ENABLED: 'true' }).RAG_ENABLED).toBe(
+      true,
+    );
+    expect(parseTestEnvironment({ RAG_ENABLED: 'false' }).RAG_ENABLED).toBe(
+      false,
+    );
+    expect(() => parseTestEnvironment({ RAG_ENABLED: 'yes' })).toThrow(
+      'RAG_ENABLED',
+    );
   });
 
   it.each(['', '0', '65536', '3.5', 'invalid'])(
