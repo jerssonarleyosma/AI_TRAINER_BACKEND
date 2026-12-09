@@ -21,9 +21,31 @@ const credentials = {
   password: 'test-only-passphrase',
 };
 
-async function harness() {
+async function harness(roles = ['admin']) {
   const gateway = mockAuthGateway();
   const store = new TestSessionStore();
+  const dashboard = {
+    getSummary: vi.fn().mockResolvedValue({
+      userCount: 35,
+      documentCount: 9,
+      sessionsToday: 6,
+    }),
+  };
+  const directory = {
+    getRoleCounts: vi.fn().mockResolvedValue([
+      { role: 'admin', userCount: 2 },
+      { role: 'formador', userCount: 1 },
+      { role: 'asesor', userCount: 0 },
+    ]),
+    getUsersForRole: vi.fn().mockResolvedValue([
+      {
+        id: '00000000-0000-4000-8000-000000000003',
+        firstName: 'JERSSON',
+        lastName: 'OSMA',
+        avatarUrl: 'https://example.com/avatar.png',
+      },
+    ]),
+  };
   const app = createApp(
     { info: vi.fn(), error: vi.fn() },
     {
@@ -31,8 +53,10 @@ async function harness() {
       sessionGateway: gateway,
       sessionStore: store,
       userRoleReader: {
-        getForUser: vi.fn().mockResolvedValue(['admin']),
+        getForUser: vi.fn().mockResolvedValue(roles),
       },
+      adminDashboard: dashboard,
+      adminRoleDirectory: directory,
     },
   );
   const agent = request.agent(app);
@@ -52,10 +76,105 @@ async function harness() {
     .map((value) => parseSetCookie(value))
     .find((value) => value.name === 'at-session');
   if (!header?.value) throw new Error('Cookie ausente');
-  return { app, agent, gateway, store, csrf, before, cookie: header.value };
+  return {
+    app,
+    agent,
+    gateway,
+    store,
+    csrf,
+    before,
+    cookie: header.value,
+    dashboard,
+    directory,
+  };
 }
 
 describe('API de sesiones', () => {
+  it('entrega los conteos agregados del resumen solo a administradores', async () => {
+    const { agent, dashboard } = await harness();
+    const response = await agent
+      .get(
+        '/api/admin/summary?start=2026-12-09T05%3A00%3A00.000Z&end=2026-12-10T05%3A00%3A00.000Z',
+      )
+      .expect(200);
+
+    expect(response.body).toEqual({
+      success: true,
+      data: { userCount: 35, documentCount: 9, sessionsToday: 6 },
+      message: 'Resumen administrativo',
+    });
+    expect(response.headers['cache-control']).toBe('private, no-store');
+    expect(dashboard.getSummary).toHaveBeenCalledWith(
+      testSession().accessToken,
+      new Date('2026-12-09T05:00:00.000Z'),
+      new Date('2026-12-10T05:00:00.000Z'),
+    );
+  });
+
+  it('deniega el resumen administrativo a otros roles', async () => {
+    const { agent, dashboard } = await harness(['formador']);
+
+    await agent
+      .get(
+        '/api/admin/summary?start=2026-12-09T05%3A00%3A00.000Z&end=2026-12-10T05%3A00%3A00.000Z',
+      )
+      .expect(403);
+    expect(dashboard.getSummary).not.toHaveBeenCalled();
+  });
+
+  it('rechaza rangos que no corresponden a un día local', async () => {
+    const { agent, dashboard } = await harness();
+
+    await agent
+      .get(
+        '/api/admin/summary?start=2026-12-09T05%3A00%3A00.000Z&end=2026-12-09T06%3A00%3A00.000Z',
+      )
+      .expect(422);
+    expect(dashboard.getSummary).not.toHaveBeenCalled();
+  });
+
+  it('solo expone conteos y usuarios de roles a administradores', async () => {
+    const { agent, directory } = await harness();
+
+    const counts = await agent.get('/api/admin/roles').expect(200);
+    expect(counts.body).toMatchObject({
+      data: {
+        roles: [
+          { role: 'admin', userCount: 2 },
+          { role: 'formador', userCount: 1 },
+          { role: 'asesor', userCount: 0 },
+        ],
+      },
+    });
+
+    const users = await agent
+      .get('/api/admin/roles/formador/users')
+      .expect(200);
+    expect(users.body).toMatchObject({
+      data: {
+        users: [
+          {
+            id: '00000000-0000-4000-8000-000000000003',
+            firstName: 'JERSSON',
+            lastName: 'OSMA',
+            avatarUrl: 'https://example.com/avatar.png',
+          },
+        ],
+      },
+    });
+    expect(directory.getUsersForRole).toHaveBeenCalledWith(
+      'formador',
+      testSession().accessToken,
+    );
+  });
+
+  it('rechaza roles que no son parte del panel de administración', async () => {
+    const { agent, directory } = await harness();
+
+    await agent.get('/api/admin/roles/user/users').expect(422);
+    expect(directory.getUsersForRole).not.toHaveBeenCalled();
+  });
+
   it('me devuelve identidad y roles, nunca tokens, hashes ni metadata', async () => {
     const { agent } = await harness();
     const response = await agent.get('/api/auth/me').expect(200);

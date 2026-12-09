@@ -16,6 +16,12 @@ interface LogEntry {
   port?: number;
   check?: AuthReadinessStage;
   code?: DatabaseDiagnosticCode;
+  reason?:
+    | 'configuration_invalid'
+    | 'initialization_failed'
+    | 'port_in_use'
+    | 'listen_failed';
+  configurationFields?: string[];
 }
 
 export interface Logger {

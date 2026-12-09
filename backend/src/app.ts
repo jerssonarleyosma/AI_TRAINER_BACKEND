@@ -28,6 +28,12 @@ import {
 } from './repositories/login-rate-limit.repository.js';
 import { SupabaseUserRoleRepository } from './repositories/user-role.repository.js';
 import type { UserRoleReader } from './types/roles.js';
+import { createAdminRouter } from './routes/admin.routes.js';
+import { SupabaseAdminDashboardRepository } from './repositories/admin-dashboard.repository.js';
+import { AdminDashboardService } from './services/admin-dashboard.service.js';
+import type { AdminDashboardSummaryReader } from './types/admin-summary.js';
+import { SupabaseAdminRolesRepository } from './repositories/admin-roles.repository.js';
+import type { AdminRoleDirectoryReader } from './types/admin-directory.js';
 
 export function createApp(
   log: Logger = logger,
@@ -39,6 +45,8 @@ export function createApp(
     loginRateLimiter?: LoginRateLimiter;
     userRoleReader?: UserRoleReader;
     trainingService?: TrainingIngestionService;
+    adminDashboard?: AdminDashboardSummaryReader;
+    adminRoleDirectory?: AdminRoleDirectoryReader;
   } = {},
 ) {
   const config = parseEnvironment(process.env);
@@ -69,6 +77,25 @@ export function createApp(
       new SupabaseTrainingRepository(config),
       new OpenAiTrainingAiService(config),
     );
+  const adminDashboard =
+    dependencies.adminDashboard ??
+    new AdminDashboardService(
+      new SupabaseAdminDashboardRepository(config),
+      trainingService,
+      store,
+    );
+  const adminRoleDirectory =
+    dependencies.adminRoleDirectory ?? new SupabaseAdminRolesRepository(config);
+  app.use(
+    '/api/admin',
+    createAdminRouter(
+      config,
+      sessions,
+      userRoleReader,
+      adminDashboard,
+      adminRoleDirectory,
+    ),
+  );
   app.use(
     '/api/training',
     createTrainingRouter(config, sessions, userRoleReader, trainingService),

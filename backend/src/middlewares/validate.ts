@@ -4,7 +4,7 @@ import { AppError } from '../errors/app-error.js';
 
 export function validate<T>(
   schema: z.ZodType<T>,
-  target: 'body' | 'query' = 'body',
+  target: 'body' | 'query' | 'params' = 'body',
 ): RequestHandler {
   return (request, response, next) => {
     if (target === 'body' && !request.is('application/json')) {
@@ -14,7 +14,12 @@ export function validate<T>(
         'Se requiere Content-Type application/json',
       );
     }
-    const input: unknown = target === 'body' ? request.body : request.query;
+    const input: unknown =
+      target === 'body'
+        ? request.body
+        : target === 'query'
+          ? request.query
+          : request.params;
     const result = schema.safeParse(input);
     if (!result.success) {
       throw new AppError(

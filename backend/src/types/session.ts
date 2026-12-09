@@ -43,6 +43,7 @@ export interface SessionTransaction {
 export interface SessionStore {
   readonly configured: boolean;
   create(session: StoredSession): Promise<void>;
+  countLoginSessions(start: Date, end: Date): Promise<number>;
   read(credential: SessionCredential): Promise<StoredSession | null>;
   locked<T>(
     credential: SessionCredential,

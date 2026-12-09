@@ -132,6 +132,29 @@ export class PostgresSessionRepository implements SessionStore {
     });
   }
 
+  countLoginSessions(start: Date, end: Date): Promise<number> {
+    return this.transaction(async (client) => {
+      const result = await query(
+        client,
+        `
+        select count(*)::integer as count
+        from app_private.backend_sessions
+        where purpose = 'login'
+          and created_at >= $1
+          and created_at < $2
+      `,
+        [start, end],
+      );
+      const count = z
+        .number()
+        .int()
+        .nonnegative()
+        .safeParse(result.rows[0]?.['count']);
+      if (!count.success) throw new SessionStoreError('unavailable');
+      return count.data;
+    });
+  }
+
   private async load(
     client: PoolClient,
     credential: SessionCredential,

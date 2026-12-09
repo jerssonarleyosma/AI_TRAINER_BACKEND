@@ -10,11 +10,27 @@ import type {
 export class TestSessionStore implements SessionStore {
   readonly configured = true;
   readonly rows = new Map<string, StoredSession>();
+  private readonly createdAt = new Map<string, Date>();
   private readonly locks = new Set<string>();
 
   create(session: StoredSession): Promise<void> {
     this.rows.set(session.id, structuredClone(session));
+    this.createdAt.set(session.id, new Date());
     return Promise.resolve();
+  }
+
+  countLoginSessions(start: Date, end: Date): Promise<number> {
+    return Promise.resolve(
+      [...this.rows.values()].filter((row) => {
+        const createdAt = this.createdAt.get(row.id);
+        return (
+          row.purpose === 'login' &&
+          createdAt !== undefined &&
+          createdAt >= start &&
+          createdAt < end
+        );
+      }).length,
+    );
   }
 
   read(credential: SessionCredential): Promise<StoredSession | null> {
