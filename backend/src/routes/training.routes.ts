@@ -12,6 +12,7 @@ import {
   lessonUpdateSchema,
   quizUpdateSchema,
   quizSubmissionSchema,
+  trainingAssignmentSchema,
 } from '../schemas/training.schema.js';
 import type { SessionService } from '../services/session.service.js';
 import type { TrainingIngestionService } from '../services/training-ingestion.service.js';
@@ -74,6 +75,35 @@ export function createTrainingRouter(
     '/documents',
     requireRole(userRoles, allTrainingRoles),
     controller.listDocuments,
+  );
+  router.get(
+    '/formador/dashboard',
+    requireRole(userRoles, ['formador']),
+    controller.formadorDashboardSummary,
+  );
+  router.get(
+    '/asesor/dashboard',
+    requireRole(userRoles, ['asesor']),
+    controller.asesorDashboardSummary,
+  );
+  router.get(
+    '/formador/assignments',
+    requireRole(userRoles, ['formador']),
+    controller.assignmentDirectory,
+  );
+  router.post(
+    '/formador/assignments',
+    csrf,
+    requireRole(userRoles, ['formador']),
+    validate(trainingAssignmentSchema),
+    controller.grantDocumentAccess,
+  );
+  router.post(
+    '/formador/assignments/revoke',
+    csrf,
+    requireRole(userRoles, ['formador']),
+    validate(trainingAssignmentSchema),
+    controller.revokeDocumentAccess,
   );
   router.post(
     '/documents/upload-url',

@@ -10,6 +10,11 @@ import {
   type TrainingDocument,
 } from '../schemas/training.schema.js';
 import type { AuthContext } from '../types/session.js';
+import type {
+  TrainingAssignmentDirectoryEntry,
+  TrainingAsesorDashboardSummary,
+  TrainingFormadorDashboardSummary,
+} from '../types/training-access.js';
 import {
   chunkTrainingText,
   cleanExtractedText,
@@ -65,6 +70,49 @@ export class TrainingIngestionService {
 
   listDocuments(accessToken: string): Promise<TrainingDocument[]> {
     return this.repository.listDocuments(accessToken);
+  }
+
+  getAssignmentDirectory(
+    accessToken: string,
+  ): Promise<TrainingAssignmentDirectoryEntry[]> {
+    return this.repository.getAssignmentDirectory(accessToken);
+  }
+
+  getFormadorDashboardSummary(
+    accessToken: string,
+  ): Promise<TrainingFormadorDashboardSummary> {
+    return this.repository.getFormadorDashboardSummary(accessToken);
+  }
+
+  getAsesorDashboardSummary(
+    accessToken: string,
+  ): Promise<TrainingAsesorDashboardSummary> {
+    return this.repository.getAsesorDashboardSummary(accessToken);
+  }
+
+  grantDocumentAccess(
+    advisorId: string,
+    documentId: string,
+    auth: AuthContext,
+  ): Promise<void> {
+    return this.repository.grantDocumentAccess(
+      advisorId,
+      documentId,
+      auth.user.id,
+      auth.accessToken,
+    );
+  }
+
+  revokeDocumentAccess(
+    advisorId: string,
+    documentId: string,
+    accessToken: string,
+  ): Promise<void> {
+    return this.repository.revokeDocumentAccess(
+      advisorId,
+      documentId,
+      accessToken,
+    );
   }
 
   getCurriculum(

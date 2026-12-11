@@ -2,6 +2,11 @@ import { z } from 'zod';
 import { createUserDataClient } from '../config/supabase.js';
 import { AppError } from '../errors/app-error.js';
 import type { Environment } from '../schemas/env.schema.js';
+import type {
+  TrainingAssignmentDirectoryEntry,
+  TrainingAsesorDashboardSummary,
+  TrainingFormadorDashboardSummary,
+} from '../types/training-access.js';
 import {
   curriculumSchema,
   trainingDocumentSchema,
@@ -31,6 +36,29 @@ const databaseDocumentSchema = z.object({
   created_at: z.iso.datetime({ offset: true }),
   updated_at: z.iso.datetime({ offset: true }),
 });
+
+const assignmentDirectorySchema = z.array(
+  z.object({
+    advisor_id: z.uuid(),
+    first_name: z.string().nullable(),
+    last_name: z.string().nullable(),
+    document_id: z.uuid().nullable(),
+    document_title: z.string().nullable(),
+  }),
+);
+const formadorDashboardSchema = z.array(
+  z.object({
+    material_count: z.number().int().nonnegative(),
+    advisor_count: z.number().int().nonnegative(),
+    quiz_count: z.number().int().nonnegative(),
+  }),
+);
+const asesorDashboardSchema = z.array(
+  z.object({
+    material_count: z.number().int().nonnegative(),
+    pending_quiz_count: z.number().int().nonnegative(),
+  }),
+);
 
 function storageFailure() {
   return new AppError(
@@ -126,6 +154,110 @@ export class SupabaseTrainingRepository {
     const parsed = z.array(databaseDocumentSchema).safeParse(data);
     if (!parsed.success) throw databaseFailure();
     return parsed.data.map(toDocument);
+  }
+
+  async getAssignmentDirectory(
+    accessToken: string,
+  ): Promise<TrainingAssignmentDirectoryEntry[]> {
+    const response = await this.client(accessToken)
+      .rpc('training_formador_assignment_directory')
+      .abortSignal(AbortSignal.timeout(6000));
+    const rows = assignmentDirectorySchema.safeParse(response.data);
+    if (response.error || !rows.success) throw databaseFailure();
+
+    return rows.data.map((row) => ({
+      advisorId: row.advisor_id,
+      firstName: row.first_name,
+      lastName: row.last_name,
+      documentId: row.document_id,
+      documentTitle: row.document_title,
+    }));
+  }
+
+  async getFormadorDashboardSummary(
+    accessToken: string,
+  ): Promise<TrainingFormadorDashboardSummary> {
+    const response = await this.client(accessToken)
+      .rpc('training_formador_dashboard_summary')
+      .abortSignal(AbortSignal.timeout(6000));
+    const rows = formadorDashboardSchema.safeParse(response.data);
+    if (response.error || !rows.success || rows.data.length !== 1) {
+      throw databaseFailure();
+    }
+    const row = rows.data[0]!;
+    return {
+      materialCount: row.material_count,
+      advisorCount: row.advisor_count,
+      quizCount: row.quiz_count,
+    };
+  }
+
+  async getAsesorDashboardSummary(
+    accessToken: string,
+  ): Promise<TrainingAsesorDashboardSummary> {
+    const response = await this.client(accessToken)
+      .rpc('training_asesor_dashboard_summary')
+      .abortSignal(AbortSignal.timeout(6000));
+    const rows = asesorDashboardSchema.safeParse(response.data);
+    if (response.error || !rows.success || rows.data.length !== 1) {
+      throw databaseFailure();
+    }
+    const row = rows.data[0]!;
+    return {
+      materialCount: row.material_count,
+      pendingQuizCount: row.pending_quiz_count,
+    };
+  }
+
+  async grantDocumentAccess(
+    advisorId: string,
+    documentId: string,
+    userId: string,
+    accessToken: string,
+  ): Promise<void> {
+    const { error } = await this.client(accessToken)
+      .from('training_document_assignments')
+      .insert({
+        advisor_id: advisorId,
+        document_id: documentId,
+        assigned_by: userId,
+      });
+    if (error && error.code === '23505') return;
+    if (error?.code === '42501') {
+      throw new AppError(
+        403,
+        'FORBIDDEN',
+        'No tienes permiso para asignar este material.',
+      );
+    }
+    if (error?.code === '23503' || error?.code === '23514') {
+      throw new AppError(
+        422,
+        'VALIDATION_ERROR',
+        'El asesor o material no está disponible para asignación.',
+      );
+    }
+    if (error) throw databaseFailure();
+  }
+
+  async revokeDocumentAccess(
+    advisorId: string,
+    documentId: string,
+    accessToken: string,
+  ): Promise<void> {
+    const { error } = await this.client(accessToken)
+      .from('training_document_assignments')
+      .delete()
+      .eq('advisor_id', advisorId)
+      .eq('document_id', documentId);
+    if (error?.code === '42501') {
+      throw new AppError(
+        403,
+        'FORBIDDEN',
+        'No tienes permiso para retirar este acceso.',
+      );
+    }
+    if (error) throw databaseFailure();
   }
 
   async getDocument(

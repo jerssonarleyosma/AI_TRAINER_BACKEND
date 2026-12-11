@@ -57,6 +57,13 @@ export const createUploadSchema = z
 
 export const emptyObjectSchema = z.object({}).strict();
 
+export const trainingAssignmentSchema = z
+  .object({
+    advisorId: z.uuid(),
+    documentId: z.uuid(),
+  })
+  .strict();
+
 export const lessonUpdateSchema = z
   .object({
     title: z.string().trim().min(1).max(200),

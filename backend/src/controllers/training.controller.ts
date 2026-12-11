@@ -1,6 +1,7 @@
 import type { RequestHandler } from 'express';
 import { z } from 'zod';
 import { AppError } from '../errors/app-error.js';
+import { trainingAssignmentSchema } from '../schemas/training.schema.js';
 import type {
   CreateUploadInput,
   LessonUpdateInput,
@@ -63,6 +64,99 @@ export class TrainingController {
       success: true,
       data: { documents },
       message: 'Material formativo',
+    });
+  };
+
+  assignmentDirectory: RequestHandler<
+    Record<string, string>,
+    unknown,
+    unknown,
+    Record<string, unknown>,
+    TrainingLocals
+  > = async (_request, response) => {
+    const assignments = await this.service.getAssignmentDirectory(
+      authContext(response).accessToken,
+    );
+    response.json({
+      success: true,
+      data: { assignments },
+      message: 'Asignaciones de materiales',
+    });
+  };
+
+  formadorDashboardSummary: RequestHandler<
+    Record<string, string>,
+    unknown,
+    unknown,
+    Record<string, unknown>,
+    TrainingLocals
+  > = async (_request, response) => {
+    const summary = await this.service.getFormadorDashboardSummary(
+      authContext(response).accessToken,
+    );
+    response.json({
+      success: true,
+      data: summary,
+      message: 'Resumen de formación',
+    });
+  };
+
+  asesorDashboardSummary: RequestHandler<
+    Record<string, string>,
+    unknown,
+    unknown,
+    Record<string, unknown>,
+    TrainingLocals
+  > = async (_request, response) => {
+    const summary = await this.service.getAsesorDashboardSummary(
+      authContext(response).accessToken,
+    );
+    response.json({
+      success: true,
+      data: summary,
+      message: 'Resumen de asesoría',
+    });
+  };
+
+  grantDocumentAccess: RequestHandler<
+    Record<string, string>,
+    unknown,
+    unknown,
+    Record<string, unknown>,
+    TrainingLocals
+  > = async (_request, response) => {
+    const input = trainingAssignmentSchema.parse(response.locals.validated);
+    const auth = authContext(response);
+    await this.service.grantDocumentAccess(
+      input.advisorId,
+      input.documentId,
+      auth,
+    );
+    response.status(201).json({
+      success: true,
+      data: { assigned: true },
+      message: 'Acceso al material asignado',
+    });
+  };
+
+  revokeDocumentAccess: RequestHandler<
+    Record<string, string>,
+    unknown,
+    unknown,
+    Record<string, unknown>,
+    TrainingLocals
+  > = async (_request, response) => {
+    const input = trainingAssignmentSchema.parse(response.locals.validated);
+    const auth = authContext(response);
+    await this.service.revokeDocumentAccess(
+      input.advisorId,
+      input.documentId,
+      auth.accessToken,
+    );
+    response.json({
+      success: true,
+      data: { revoked: true },
+      message: 'Acceso al material retirado',
     });
   };
 
