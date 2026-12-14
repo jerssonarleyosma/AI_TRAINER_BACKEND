@@ -2,6 +2,12 @@ import type {
   AuthReadinessStage,
   DatabaseDiagnosticCode,
 } from './database-diagnostic.js';
+import type { AiDiagnosticStage, AiValidationIssue } from './ai-diagnostic.js';
+import type {
+  TrainingDatabaseCode,
+  TrainingDatabaseReason,
+  TrainingDatabaseStage,
+} from './training-database-diagnostic.js';
 
 interface LogEntry {
   event:
@@ -11,7 +17,9 @@ interface LogEntry {
     | 'request_failed'
     | 'session_storage_failed'
     | 'auth_readiness_passed'
-    | 'auth_readiness_failed';
+    | 'auth_readiness_failed'
+    | 'training_ai_failed'
+    | 'training_database_failed';
   statusCode?: number;
   port?: number;
   check?: AuthReadinessStage;
@@ -22,6 +30,15 @@ interface LogEntry {
     | 'port_in_use'
     | 'listen_failed';
   configurationFields?: string[];
+  aiStage?: AiDiagnosticStage;
+  aiEndpoint?: 'embeddings' | 'chat/completions';
+  upstreamStatus?: number;
+  examMode?: boolean;
+  validationIssues?: AiValidationIssue[];
+  trainingDatabaseCode?: TrainingDatabaseCode;
+  trainingDatabaseReason?: TrainingDatabaseReason;
+  trainingDatabaseStage?: TrainingDatabaseStage;
+  trainingRpc?: 'training_replace_ingestion' | 'training_replace_ingestion_v2';
 }
 
 export interface Logger {

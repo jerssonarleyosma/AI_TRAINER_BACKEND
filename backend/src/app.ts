@@ -84,8 +84,8 @@ export function createApp(
   const trainingService =
     dependencies.trainingService ??
     new TrainingIngestionService(
-      new SupabaseTrainingRepository(config),
-      new OpenAiTrainingAiService(config),
+      new SupabaseTrainingRepository(config, globalThis.fetch, log),
+      new OpenAiTrainingAiService(config, globalThis.fetch, log),
       config.EXAMS_ENABLED,
     );
   const adminDashboard =
@@ -101,7 +101,7 @@ export function createApp(
     dependencies.examService ??
     new ExamService(
       new SupabaseExamRepository(config),
-      new OpenAiTrainingAiService(config),
+      new OpenAiTrainingAiService(config, globalThis.fetch, log),
     );
   app.use(
     '/api/training/exams',
@@ -134,7 +134,7 @@ export function createApp(
         dependencies.ragService ??
         new TrainingRagService(
           new SupabaseTrainingRagRepository(config),
-          new OpenAiTrainingAiService(config),
+          new OpenAiTrainingAiService(config, globalThis.fetch, log),
           userRoleReader,
           config.EXAMS_ENABLED
             ? (token) => examService.assertChatAllowed(token)
