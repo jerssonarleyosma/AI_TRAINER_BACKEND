@@ -74,6 +74,13 @@ export class SupabaseTrainingRagRepository implements RagRepository {
       })
       .abortSignal(AbortSignal.timeout(6000));
     if (response.error) {
+      if (response.error.message === 'EXAM_IN_PROGRESS') {
+        throw new AppError(
+          409,
+          'EXAM_IN_PROGRESS',
+          'Chat bloqueado durante el examen.',
+        );
+      }
       if (response.error.code === '42501') {
         throw new AppError(
           403,

@@ -46,6 +46,7 @@ export class TrainingIngestionService {
   constructor(
     private readonly repository: SupabaseTrainingRepository,
     private readonly ai: OpenAiTrainingAiService,
+    private readonly examsEnabled = false,
   ) {}
 
   createUploadUrl(
@@ -204,7 +205,7 @@ export class TrainingIngestionService {
 
       const [embeddings, generated] = await Promise.all([
         this.ai.embed(chunks.map((chunk) => chunk.content)),
-        this.ai.generateLessons(document.title, text),
+        this.ai.generateLessons(document.title, text, this.examsEnabled),
       ]);
       if (embeddings.length !== chunks.length) {
         throw new AppError(
@@ -240,8 +241,18 @@ export class TrainingIngestionService {
           correct_index: quiz.correctIndex,
           explanation: quiz.explanation,
           difficulty: quiz.difficulty,
+          ...('questionType' in quiz
+            ? {
+                question_type: quiz.questionType,
+                duration_seconds: quiz.durationSeconds,
+                correct_indices: quiz.correctIndices,
+                reference_answer: quiz.referenceAnswer,
+                rubric: quiz.rubric,
+              }
+            : {}),
         })),
         accessToken,
+        this.examsEnabled,
       );
     } catch (error) {
       await this.repository.markProcessingError(document.id, accessToken);

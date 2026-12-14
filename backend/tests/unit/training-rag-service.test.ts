@@ -40,6 +40,41 @@ function harness() {
 }
 
 describe('RAG limitado al documento y al usuario', () => {
+  it('no paga por embeddings cuando el guard de examen bloquea la cuenta', async () => {
+    const { repository, ai, roles } = harness();
+    const guard = vi
+      .fn()
+      .mockRejectedValue(
+        new AppError(409, 'EXAM_IN_PROGRESS', 'Chat bloqueado.'),
+      );
+    await expect(
+      new TrainingRagService(repository, ai, roles, guard).ask(
+        ragDocumentId,
+        question,
+        auth,
+      ),
+    ).rejects.toMatchObject({ code: 'EXAM_IN_PROGRESS' });
+    expect(ai.embed).not.toHaveBeenCalled();
+  });
+
+  it('descarta la respuesta si el examen empieza mientras OpenAI responde', async () => {
+    const { repository, ai, roles } = harness();
+    const guard = vi
+      .fn()
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(null)
+      .mockRejectedValueOnce(
+        new AppError(409, 'EXAM_IN_PROGRESS', 'Chat bloqueado.'),
+      );
+    await expect(
+      new TrainingRagService(repository, ai, roles, guard).ask(
+        ragDocumentId,
+        question,
+        auth,
+      ),
+    ).rejects.toMatchObject({ code: 'EXAM_IN_PROGRESS' });
+    expect(ai.answerQuestion).toHaveBeenCalledOnce();
+  });
   it('autoriza antes de llamar a OpenAI y devuelve referencias del documento', async () => {
     const { service, repository, ai, roles } = harness();
     const result = await service.ask(ragDocumentId, question, auth);

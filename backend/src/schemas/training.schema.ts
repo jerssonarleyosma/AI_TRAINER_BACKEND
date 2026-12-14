@@ -164,6 +164,13 @@ export const quizSchema = z.object({
   explanation: z.string().optional(),
   difficulty: z.enum(['basico', 'intermedio', 'critico']),
   createdAt: z.iso.datetime({ offset: true }),
+  questionType: z
+    .enum(['single_choice', 'multiple_choice', 'true_false', 'open_text'])
+    .optional(),
+  durationSeconds: z.number().int().positive().optional(),
+  correctIndices: z.array(z.number().int()).optional(),
+  referenceAnswer: z.string().optional(),
+  rubric: z.string().optional(),
 });
 
 export const curriculumSchema = z.object({

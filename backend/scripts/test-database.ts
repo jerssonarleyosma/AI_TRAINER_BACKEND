@@ -99,6 +99,43 @@ try {
     { stdio: 'inherit', timeout: 60000 },
   );
   console.info('SQL y pruebas de grants/RLS correctos en PostgreSQL temporal.');
+  runSql('supabase/tests/support/exams-baseline.sql');
+  runSql('supabase/patches/20261213000000_final_exams.sql');
+  execFileSync(
+    process.execPath,
+    [
+      '--import',
+      'tsx',
+      join(repositoryRoot, 'backend/scripts/test-exams-database.ts'),
+      socketDirectory,
+    ],
+    { stdio: 'inherit', timeout: 60000 },
+  );
+  if (process.argv.includes('--with-vector')) {
+    runSql('supabase/tests/support/exams-vector-baseline.sql');
+    runSql('supabase/patches/20261213010000_final_exam_integrations.sql');
+    execFileSync(
+      process.execPath,
+      [
+        '--import',
+        'tsx',
+        join(repositoryRoot, 'backend/scripts/test-exam-integrations.ts'),
+        socketDirectory,
+      ],
+      { stdio: 'inherit', timeout: 60000 },
+    );
+    runSql('supabase/patches/20261214000000_exam_checkpoints_preview.sql');
+    execFileSync(
+      process.execPath,
+      [
+        '--import',
+        'tsx',
+        join(repositoryRoot, 'backend/scripts/test-exam-checkpoints.ts'),
+        socketDirectory,
+      ],
+      { stdio: 'inherit', timeout: 60000 },
+    );
+  }
 } finally {
   // Solo borrar el directorio único creado por esta ejecución, tras parar PG.
   if (existsSync(join(dataDirectory, 'postmaster.pid'))) {

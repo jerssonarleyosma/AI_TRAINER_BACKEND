@@ -11,6 +11,23 @@ function response(body: unknown, status = 200): Response {
 }
 
 describe('Repositorio de asignaciones formativas', () => {
+  it('el currículo bloqueado por examen conserva el 409 sin revelar soluciones', async () => {
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValue(
+        response({ code: 'P0001', message: 'EXAM_IN_PROGRESS' }, 400),
+      );
+    const repository = new SupabaseTrainingRepository(
+      parseEnvironment(testSupabaseEnvironment),
+      fetch,
+    );
+    await expect(
+      repository.getCurriculum(
+        'a1fdb41a-3bd7-4a2d-b27b-21bd6d678a01',
+        'verified-user-token',
+      ),
+    ).rejects.toMatchObject({ statusCode: 409, code: 'EXAM_IN_PROGRESS' });
+  });
   it('mapea directorio de asesores y métricas usando el JWT de sesión', async () => {
     const fetch = vi
       .fn<typeof globalThis.fetch>()
