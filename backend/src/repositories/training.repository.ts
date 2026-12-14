@@ -353,14 +353,20 @@ export class SupabaseTrainingRepository {
       lesson_order: number;
       question: string;
       options: string[];
-      correct_index: number;
+      correct_index: number | null;
       explanation: string;
       difficulty: 'basico' | 'intermedio' | 'critico';
+      question_type?: string;
+      duration_seconds?: number;
+      correct_indices?: number[];
+      reference_answer?: string;
+      rubric?: string;
     }[],
     accessToken: string,
+    examMode = false,
   ): Promise<void> {
     const { error } = await this.client(accessToken).rpc(
-      'training_replace_ingestion',
+      examMode ? 'training_replace_ingestion_v2' : 'training_replace_ingestion',
       {
         target_document_id: documentId,
         input_chunks: chunks,
@@ -420,6 +426,13 @@ export class SupabaseTrainingRepository {
       { target_document_id: documentId },
     );
     if (response.error) {
+      if (response.error.message === 'EXAM_IN_PROGRESS') {
+        throw new AppError(
+          409,
+          'EXAM_IN_PROGRESS',
+          'El material no está disponible durante el examen.',
+        );
+      }
       if (response.error.code === 'P0002') {
         throw new AppError(
           404,
@@ -560,6 +573,12 @@ export class SupabaseTrainingRepository {
       { target_lesson_id: lessonId, selected_index: selectedIndex },
     );
     if (response.error) {
+      if (response.error.message === 'EXAM_IN_PROGRESS')
+        throw new AppError(
+          409,
+          'EXAM_IN_PROGRESS',
+          'Consulta bloqueada durante el examen.',
+        );
       if (response.error.code === 'P0002') {
         throw new AppError(
           404,

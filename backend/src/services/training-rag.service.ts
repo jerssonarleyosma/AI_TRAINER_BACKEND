@@ -21,6 +21,7 @@ export class TrainingRagService implements RagResponder {
     private readonly repository: RagRepository,
     private readonly ai: RagAiGateway,
     private readonly roles: UserRoleReader,
+    private readonly chatGuard?: (token: string) => Promise<unknown>,
   ) {}
 
   private insufficient(documentId: string): RagAnswer {
@@ -40,6 +41,7 @@ export class TrainingRagService implements RagResponder {
   ): Promise<RagAnswer> {
     const id = z.uuid().parse(documentId);
     const input = ragQuestionSchema.parse({ question });
+    await this.chatGuard?.(auth.accessToken);
     const roles = await this.roles.getForUser(auth.user.id, auth.accessToken);
     const canManage = roles.some((role) =>
       ['admin', 'formador'].includes(role),
@@ -112,14 +114,20 @@ export class TrainingRagService implements RagResponder {
         ...chunk,
         content: chunk.content.slice(0, MAX_CONTEXT_CHARACTERS / 4),
       }));
-    if (sources.length === 0) return this.insufficient(id);
+    if (sources.length === 0) {
+      await this.chatGuard?.(auth.accessToken);
+      return this.insufficient(id);
+    }
 
+    await this.chatGuard?.(auth.accessToken);
     const generated = ragModelAnswerSchema.safeParse(
       await this.ai.answerQuestion(
         input.question,
         sources.map((chunk) => ({ id: chunk.id, content: chunk.content })),
       ),
     );
+    // Un examen puede haber empezado mientras OpenAI respondía.
+    await this.chatGuard?.(auth.accessToken);
     if (!generated.success) {
       throw new AppError(
         502,

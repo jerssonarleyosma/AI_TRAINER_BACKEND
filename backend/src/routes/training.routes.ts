@@ -141,6 +141,15 @@ export function createTrainingRouter(
   router.patch(
     '/documents/:id/quizzes/:quizId',
     csrf,
+    (_req, _res, next) => {
+      if (config.EXAMS_ENABLED)
+        throw new AppError(
+          409,
+          'FINAL_EXAM_REQUIRED',
+          'Edita la definición completa del examen.',
+        );
+      next();
+    },
     requireRole(userRoles, managers),
     validate(quizUpdateSchema),
     controller.updateQuiz,
@@ -155,6 +164,15 @@ export function createTrainingRouter(
   router.post(
     '/quizzes/:quizId/submit',
     csrf,
+    (_req, _res, next) => {
+      if (config.EXAMS_ENABLED)
+        throw new AppError(
+          409,
+          'FINAL_EXAM_REQUIRED',
+          'Responde desde el examen final.',
+        );
+      next();
+    },
     requireRole(userRoles, allTrainingRoles),
     validate(quizSubmissionSchema),
     controller.submitQuiz,

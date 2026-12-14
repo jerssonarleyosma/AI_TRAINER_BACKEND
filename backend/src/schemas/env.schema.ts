@@ -48,6 +48,10 @@ export const envSchema = z
       .enum(['false', 'true'])
       .default('false')
       .transform((value) => value === 'true'),
+    EXAMS_ENABLED: z
+      .enum(['false', 'true'])
+      .default('false')
+      .transform((value) => value === 'true'),
     PORT: z.coerce.number().int().min(1).max(65535).default(3000),
     APP_URL: httpOriginSchema.default('http://localhost:3000'),
     SUPABASE_URL: httpOriginSchema.refine((value) => {

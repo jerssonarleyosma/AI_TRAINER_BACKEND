@@ -37,6 +37,9 @@ import type { AdminRoleDirectoryReader } from './types/admin-directory.js';
 import { SupabaseTrainingRagRepository } from './repositories/training-rag.repository.js';
 import { TrainingRagService } from './services/training-rag.service.js';
 import type { RagResponder } from './types/rag.js';
+import { SupabaseExamRepository } from './repositories/exam.repository.js';
+import { ExamService } from './services/exam.service.js';
+import { createExamRouter } from './routes/exam.routes.js';
 
 export function createApp(
   log: Logger = logger,
@@ -52,6 +55,8 @@ export function createApp(
     adminRoleDirectory?: AdminRoleDirectoryReader;
     ragService?: RagResponder;
     ragRateLimiter?: LoginRateLimiter;
+    examService?: ExamService;
+    examSuggestionLimiter?: LoginRateLimiter;
   } = {},
 ) {
   const config = parseEnvironment(process.env);
@@ -81,6 +86,7 @@ export function createApp(
     new TrainingIngestionService(
       new SupabaseTrainingRepository(config),
       new OpenAiTrainingAiService(config),
+      config.EXAMS_ENABLED,
     );
   const adminDashboard =
     dependencies.adminDashboard ??
@@ -91,6 +97,26 @@ export function createApp(
     );
   const adminRoleDirectory =
     dependencies.adminRoleDirectory ?? new SupabaseAdminRolesRepository(config);
+  const examService =
+    dependencies.examService ??
+    new ExamService(
+      new SupabaseExamRepository(config),
+      new OpenAiTrainingAiService(config),
+    );
+  app.use(
+    '/api/training/exams',
+    createExamRouter(
+      config,
+      sessions,
+      examService,
+      dependencies.examSuggestionLimiter ??
+        new PostgresLoginRateLimiter(
+          pool,
+          config.AUTH_COOKIE_SECRET,
+          'exam_review',
+        ),
+    ),
+  );
   app.use(
     '/api/admin',
     createAdminRouter(
@@ -110,6 +136,9 @@ export function createApp(
           new SupabaseTrainingRagRepository(config),
           new OpenAiTrainingAiService(config),
           userRoleReader,
+          config.EXAMS_ENABLED
+            ? (token) => examService.assertChatAllowed(token)
+            : undefined,
         ),
       limiter:
         dependencies.ragRateLimiter ??

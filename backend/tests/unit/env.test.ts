@@ -12,6 +12,7 @@ describe('Configuración de entorno', () => {
       NODE_ENV: 'development',
       AUTH_PRODUCTION_MODE: 'disabled',
       RAG_ENABLED: false,
+      EXAMS_ENABLED: false,
       PORT: 3000,
       APP_URL: 'http://localhost:3000',
       ...testSupabaseEnvironment,

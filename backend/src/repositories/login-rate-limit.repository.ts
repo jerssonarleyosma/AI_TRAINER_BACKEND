@@ -9,6 +9,12 @@ export interface LoginRateLimiter {
 const budgets = {
   login: { global: 60, globalSeconds: 60, account: 5, accountSeconds: 900 },
   rag: { global: 60, globalSeconds: 60, account: 10, accountSeconds: 60 },
+  exam_review: {
+    global: 60,
+    globalSeconds: 60,
+    account: 10,
+    accountSeconds: 60,
+  },
 } as const;
 
 // PostgreSQL, no contadores en memoria ni IPs de cabeceras manipulables.
@@ -16,7 +22,7 @@ export class PostgresLoginRateLimiter implements LoginRateLimiter {
   constructor(
     private readonly pool: Pool | null,
     private readonly secret: string,
-    private readonly purpose: 'login' | 'rag' = 'login',
+    private readonly purpose: 'login' | 'rag' | 'exam_review' = 'login',
   ) {}
 
   private key(value: string): string {
