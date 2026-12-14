@@ -46,12 +46,23 @@ Los roles iniciales son `admin` y `user`. Sus IDs no están codificados en el
 backend ni en el trigger: se busca el rol predeterminado por nombre.
 La PK compuesta permite **varios roles por usuario**; no se añade la restricción
 de un único rol porque el usuario no la ha aprobado. No se presupone una
-jerarquía implícita entre roles: las autorizaciones se definirán en la fase 7.
+jerarquía implícita entre roles: cada operación aplica sus roles permitidos en
+el backend y sus políticas RLS correspondientes.
 
 La separación evita duplicar descripciones y asignaciones en el perfil.
 No introduce multi-tenancy ni duplica email o contraseña de Supabase Auth.
 La PK de `user_roles` ya cubre consultas por `user_id`; el índice adicional
 `idx_user_roles_role_id` cubre la otra FK.
+
+Los materiales publicados se asignan a asesores mediante
+`training_document_assignments` (asesor, material, formador que concede el
+acceso y fecha). La migración `20261211000000_training_document_assignments.sql`
+limita cada asignación a materiales publicados creados por ese formador y hace
+que los asesores solo puedan consultar materiales asignados. Las métricas del
+formador cuentan sus materiales, el total de asesores y sus quizzes generados.
+Las respuestas de quizzes finales se guardan por asesor y pregunta para calcular
+los pendientes; volver a responder actualiza el intento existente. Esta función
+requiere aplicar `20261211010000_training_quiz_progress.sql`.
 
 ## Historial local
 
@@ -120,7 +131,7 @@ no para corregirlo mediante asignaciones automáticas no autorizadas.
 Si existen esas identidades en el remoto, habrá que revisar y aprobar una
 migración de datos independiente; nunca asignar admin por metadata.
 
-## Grants y RLS
+## Grants y RLS del modelo de identidad
 
 | Actor | Perfiles | Catálogo roles | Asignaciones |
 | --- | --- | --- | --- |
@@ -128,7 +139,11 @@ migración de datos independiente; nunca asignar admin por metadata.
 | `authenticated` | Leer/editar solo el propio | Leer | Leer solo las propias |
 | Admin de aplicación | Igual por ahora | Leer | Leer solo las propias |
 
-La única escritura concedida a clientes es
+Para contenido formativo, el formador gestiona permisos únicamente sobre sus
+materiales publicados. El asesor solo lee el material, módulos y evaluaciones
+que tenga asignados; retirar el permiso bloquea también el acceso posterior.
+
+En las tablas de identidad, la única escritura concedida a clientes es
 `UPDATE(first_name, last_name, avatar_url)` de su perfil. No se permite cambiar
 UUID o timestamps, ni insertar o borrar perfiles. Tampoco escribir en `roles`
 o `user_roles`. No se confía en el rol de aplicación enviado en metadata.
