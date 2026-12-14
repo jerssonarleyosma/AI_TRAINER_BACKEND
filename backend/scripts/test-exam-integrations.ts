@@ -76,6 +76,17 @@ try {
   );
   await owner.query('update app_private.exam_settings set enabled=true');
   await assert.rejects(
+    asUser(teacher, (c) =>
+      rpc(c, 'public.training_replace_ingestion($1,$2,$3,$4)', [
+        document,
+        '[]',
+        '[]',
+        '[]',
+      ]),
+    ),
+    { code: 'P0001', message: 'FINAL_EXAM_REQUIRED' },
+  );
+  await assert.rejects(
     asUser(advisor, (c) =>
       rpc(c, 'public.training_submit_quiz($1,$2)', [
         '70000000-0000-4000-8000-000000000001',

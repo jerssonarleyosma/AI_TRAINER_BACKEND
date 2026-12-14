@@ -255,7 +255,12 @@ export class TrainingIngestionService {
         this.examsEnabled,
       );
     } catch (error) {
-      await this.repository.markProcessingError(document.id, accessToken);
+      try {
+        await this.repository.markProcessingError(document.id, accessToken);
+      } catch {
+        // El repositorio registra el fallo de estado por separado. Nunca ocultar
+        // el error original de IA/ingesta con un segundo fallo de actualización.
+      }
       if (error instanceof AppError) throw error;
       throw new AppError(
         422,

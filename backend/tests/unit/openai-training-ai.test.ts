@@ -27,7 +27,10 @@ describe('OpenAI training provider failures', () => {
         .mockResolvedValue(
           new Response('sensitive upstream detail', { status }),
         );
-      const service = new OpenAiTrainingAiService(config, fetchImplementation);
+      const service = new OpenAiTrainingAiService(config, fetchImplementation, {
+        info: vi.fn(),
+        error: vi.fn(),
+      });
 
       await expect(
         service.embed(['contenido de prueba']),

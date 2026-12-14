@@ -2,6 +2,8 @@ import { z } from 'zod';
 import { createUserDataClient } from '../config/supabase.js';
 import { AppError } from '../errors/app-error.js';
 import type { Environment } from '../schemas/env.schema.js';
+import { logger, type Logger } from '../utils/logger.js';
+import { trainingDatabaseDiagnostic } from '../utils/training-database-diagnostic.js';
 import type {
   TrainingAssignmentDirectoryEntry,
   TrainingAsesorDashboardSummary,
@@ -100,6 +102,7 @@ export class SupabaseTrainingRepository {
   constructor(
     private readonly config: Environment,
     private readonly fetchImplementation: typeof fetch = globalThis.fetch,
+    private readonly log: Logger = logger,
   ) {}
 
   private client(accessToken: string) {
@@ -291,7 +294,14 @@ export class SupabaseTrainingRepository {
       .in('status', ['uploaded', 'error'])
       .select(documentFields)
       .maybeSingle();
-    if (error) throw databaseFailure();
+    if (error) {
+      this.log.error({
+        event: 'training_database_failed',
+        trainingDatabaseStage: 'start_processing',
+        ...trainingDatabaseDiagnostic(error),
+      });
+      throw databaseFailure();
+    }
     if (!data) {
       throw new AppError(
         409,
@@ -300,7 +310,13 @@ export class SupabaseTrainingRepository {
       );
     }
     const parsed = databaseDocumentSchema.safeParse(data);
-    if (!parsed.success) throw databaseFailure();
+    if (!parsed.success) {
+      this.log.error({
+        event: 'training_database_failed',
+        trainingDatabaseStage: 'processing_validation',
+      });
+      throw databaseFailure();
+    }
     return {
       ...toDocument(parsed.data),
       storagePath: parsed.data.storage_path,
@@ -365,16 +381,46 @@ export class SupabaseTrainingRepository {
     accessToken: string,
     examMode = false,
   ): Promise<void> {
-    const { error } = await this.client(accessToken).rpc(
-      examMode ? 'training_replace_ingestion_v2' : 'training_replace_ingestion',
-      {
-        target_document_id: documentId,
-        input_chunks: chunks,
-        input_lessons: lessons,
-        input_quizzes: quizzes,
-      },
-    );
-    if (error) throw databaseFailure();
+    const rpc = examMode
+      ? 'training_replace_ingestion_v2'
+      : 'training_replace_ingestion';
+    const { error } = await this.client(accessToken).rpc(rpc, {
+      target_document_id: documentId,
+      input_chunks: chunks,
+      input_lessons: lessons,
+      input_quizzes: quizzes,
+    });
+    if (error) {
+      const diagnostic = trainingDatabaseDiagnostic(error);
+      this.log.error({
+        event: 'training_database_failed',
+        trainingDatabaseStage: 'replace_ingestion',
+        trainingRpc: rpc,
+        examMode,
+        ...diagnostic,
+      });
+      if (
+        error.code === 'P0001' &&
+        diagnostic.trainingDatabaseReason === 'FINAL_EXAM_REQUIRED'
+      ) {
+        throw new AppError(
+          409,
+          'FINAL_EXAM_REQUIRED',
+          'Este material requiere la ingesta de exámenes. Revisa EXAMS_ENABLED en este backend.',
+        );
+      }
+      if (
+        error.code === 'P0001' &&
+        diagnostic.trainingDatabaseReason === 'EXAMS_DISABLED'
+      ) {
+        throw new AppError(
+          503,
+          'EXAMS_NOT_READY',
+          'Los exámenes no están habilitados en la base de datos.',
+        );
+      }
+      throw databaseFailure();
+    }
   }
 
   async markProcessingError(
@@ -392,7 +438,14 @@ export class SupabaseTrainingRepository {
       .eq('status', 'processing')
       .select('id')
       .maybeSingle();
-    if (error || !data) throw databaseFailure();
+    if (error || !data) {
+      this.log.error({
+        event: 'training_database_failed',
+        trainingDatabaseStage: 'mark_processing_error',
+        ...trainingDatabaseDiagnostic(error),
+      });
+      throw databaseFailure();
+    }
   }
 
   async publish(
@@ -426,6 +479,11 @@ export class SupabaseTrainingRepository {
       { target_document_id: documentId },
     );
     if (response.error) {
+      this.log.error({
+        event: 'training_database_failed',
+        trainingDatabaseStage: 'get_curriculum',
+        ...trainingDatabaseDiagnostic(response.error),
+      });
       if (response.error.message === 'EXAM_IN_PROGRESS') {
         throw new AppError(
           409,
@@ -443,7 +501,13 @@ export class SupabaseTrainingRepository {
       throw databaseFailure();
     }
     const parsed = curriculumSchema.safeParse(response.data);
-    if (!parsed.success) throw databaseFailure();
+    if (!parsed.success) {
+      this.log.error({
+        event: 'training_database_failed',
+        trainingDatabaseStage: 'curriculum_validation',
+      });
+      throw databaseFailure();
+    }
     return parsed.data;
   }
 

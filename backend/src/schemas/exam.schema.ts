@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { ExamQuestionRule } from './exam-question-rules.js';
 
 export const examCheckpointConfigSchema = z
   .object({ durationSeconds: z.number().int().min(15).max(3600) })
@@ -53,32 +54,85 @@ export const examQuestionSchema = z
   })
   .strict()
   .superRefine((q, ctx) => {
-    let valid: boolean;
-    if (q.questionType === 'open_text') {
-      valid =
-        q.options.length === 0 &&
-        q.correctIndices.length === 0 &&
-        q.referenceAnswer.length > 0 &&
-        q.rubric.length > 0;
-    } else {
-      valid =
-        q.options.length >= 2 &&
-        q.correctIndices.length > 0 &&
-        new Set(q.correctIndices).size === q.correctIndices.length &&
-        q.correctIndices.every((i) => i < q.options.length);
-      valid &&=
-        q.questionType === 'multiple_choice'
-          ? q.correctIndices.length >= 2
-          : q.correctIndices.length === 1;
-      if (q.questionType === 'true_false') {
-        valid &&= JSON.stringify(q.options) === '["Verdadero","Falso"]';
-      }
-    }
-    if (!valid)
+    const reject = (
+      field: keyof typeof q,
+      rule: ExamQuestionRule,
+      message: string,
+    ) =>
       ctx.addIssue({
         code: 'custom',
-        message: 'Solución no válida para el tipo de pregunta.',
+        path: [field],
+        params: { rule },
+        message,
       });
+    if (q.questionType === 'open_text') {
+      if (q.options.length !== 0)
+        reject(
+          'options',
+          'open_options_empty',
+          'Una pregunta abierta no tiene opciones.',
+        );
+      if (q.correctIndices.length !== 0)
+        reject(
+          'correctIndices',
+          'open_indices_empty',
+          'Una pregunta abierta no tiene índices correctos.',
+        );
+      if (q.referenceAnswer.length === 0)
+        reject(
+          'referenceAnswer',
+          'open_reference_required',
+          'La respuesta de referencia es obligatoria.',
+        );
+      if (q.rubric.length === 0)
+        reject('rubric', 'open_rubric_required', 'La rúbrica es obligatoria.');
+    } else {
+      if (q.options.length < 2)
+        reject(
+          'options',
+          'closed_options_count',
+          'Se requieren al menos dos opciones.',
+        );
+      if (new Set(q.correctIndices).size !== q.correctIndices.length)
+        reject(
+          'correctIndices',
+          'correct_indices_unique',
+          'Los índices correctos no deben repetirse.',
+        );
+      if (q.correctIndices.some((i) => i >= q.options.length))
+        reject(
+          'correctIndices',
+          'correct_index_in_options',
+          'Cada índice debe corresponder a una opción existente, empezando desde cero.',
+        );
+      if (q.questionType === 'single_choice' && q.correctIndices.length !== 1)
+        reject(
+          'correctIndices',
+          'single_correct_index_count',
+          'Selección única requiere exactamente un índice correcto.',
+        );
+      if (q.questionType === 'multiple_choice' && q.correctIndices.length < 2)
+        reject(
+          'correctIndices',
+          'multiple_correct_indices_count',
+          'Selección múltiple requiere al menos dos índices correctos distintos.',
+        );
+      if (q.questionType === 'true_false' && q.correctIndices.length !== 1)
+        reject(
+          'correctIndices',
+          'true_false_correct_index_count',
+          'Verdadero/falso requiere exactamente un índice correcto.',
+        );
+      if (
+        q.questionType === 'true_false' &&
+        JSON.stringify(q.options) !== '["Verdadero","Falso"]'
+      )
+        reject(
+          'options',
+          'true_false_options_order',
+          'Las opciones deben ser Verdadero y Falso, exactamente en ese orden.',
+        );
+    }
   });
 
 export const examAnswerSchema = z
@@ -190,7 +244,7 @@ export type ExamQuestion = z.infer<typeof examQuestionSchema>;
 export type ExamSuggestion = z.infer<typeof examSuggestionSchema>;
 export type ExamReviewMaterial = z.infer<typeof examReviewMaterialSchema>;
 
-export const examQuestionJsonSchema = {
+const questionJsonShape = {
   type: 'object',
   additionalProperties: false,
   required: [
@@ -205,19 +259,73 @@ export const examQuestionJsonSchema = {
     'durationSeconds',
     'lessonOrder',
   ],
-  properties: {
-    questionType: {
-      type: 'string',
-      enum: ['single_choice', 'multiple_choice', 'true_false', 'open_text'],
+} satisfies z.core.JSONSchema.JSONSchema;
+
+const questionJsonProperties = {
+  question: { type: 'string', minLength: 1, maxLength: 2000 },
+  explanation: { type: 'string', minLength: 1, maxLength: 4000 },
+  difficulty: { type: 'string', enum: ['basico', 'intermedio', 'critico'] },
+  durationSeconds: { type: 'integer', minimum: 15, maximum: 3600 },
+  lessonOrder: { type: 'integer', minimum: 1, maximum: 8 },
+} satisfies Record<string, z.core.JSONSchema.JSONSchema>;
+
+function questionJsonVariant(
+  questionType: ExamQuestion['questionType'],
+  minOptions: number,
+  maxOptions: number,
+  minCorrect: number,
+  maxCorrect: number,
+) {
+  return {
+    ...questionJsonShape,
+    properties: {
+      ...questionJsonProperties,
+      questionType: { type: 'string', enum: [questionType] },
+      options: {
+        type: 'array',
+        minItems: minOptions,
+        maxItems: maxOptions,
+        items: {
+          type: 'string',
+          minLength: 1,
+          maxLength: 500,
+          ...(questionType === 'true_false'
+            ? { enum: ['Verdadero', 'Falso'] }
+            : {}),
+        },
+      },
+      correctIndices: {
+        type: 'array',
+        minItems: minCorrect,
+        maxItems: maxCorrect,
+        items: {
+          type: 'integer',
+          minimum: 0,
+          maximum: questionType === 'true_false' ? 1 : 7,
+        },
+      },
+      referenceAnswer: {
+        type: 'string',
+        minLength: questionType === 'open_text' ? 1 : 0,
+        maxLength: 8000,
+      },
+      rubric: {
+        type: 'string',
+        minLength: questionType === 'open_text' ? 1 : 0,
+        maxLength: 8000,
+      },
     },
-    question: { type: 'string' },
-    options: { type: 'array', items: { type: 'string' } },
-    correctIndices: { type: 'array', items: { type: 'integer' } },
-    referenceAnswer: { type: 'string' },
-    rubric: { type: 'string' },
-    explanation: { type: 'string' },
-    difficulty: { type: 'string', enum: ['basico', 'intermedio', 'critico'] },
-    durationSeconds: { type: 'integer' },
-    lessonOrder: { type: 'integer' },
-  },
-} as const;
+  } satisfies z.core.JSONSchema.JSONSchema;
+}
+
+// anyOf anidado dentro de quizzes.items; no se usa una unión en la raíz.
+// Orden V/F, unicidad, rango relativo de índices y texto no vacío tras trim
+// siguen comprobándose en Zod/SQL: no dependen de que el modelo los respete.
+export const examQuestionJsonSchema = {
+  anyOf: [
+    questionJsonVariant('single_choice', 2, 8, 1, 1),
+    questionJsonVariant('multiple_choice', 2, 8, 2, 8),
+    questionJsonVariant('true_false', 2, 2, 1, 1),
+    questionJsonVariant('open_text', 0, 0, 0, 0),
+  ],
+} satisfies z.core.JSONSchema.JSONSchema;
