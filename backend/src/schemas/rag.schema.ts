@@ -1,8 +1,16 @@
 import { z } from 'zod';
 
+export const ragConversationTurnSchema = z
+  .object({
+    question: z.string().trim().min(3).max(2000),
+    answer: z.string().trim().min(1).max(4000),
+  })
+  .strict();
+
 export const ragQuestionSchema = z
   .object({
     question: z.string().trim().min(3).max(2000),
+    history: z.array(ragConversationTurnSchema).max(6).default([]),
   })
   .strict();
 
@@ -25,12 +33,23 @@ export const ragModelAnswerSchema = z
   })
   .strict();
 
+export const ragIntentSchema = z.enum(['social', 'course', 'off_topic']);
+
+export const ragClassificationSchema = z
+  .object({
+    intent: ragIntentSchema,
+    searchQuery: z.string().trim().max(500),
+  })
+  .strict();
+
 export type RagMatch = z.infer<typeof ragMatchSchema>;
 export type RagModelAnswer = z.infer<typeof ragModelAnswerSchema>;
+export type RagConversationTurn = z.infer<typeof ragConversationTurnSchema>;
+export type RagClassification = z.infer<typeof ragClassificationSchema>;
 
 export interface RagAnswer {
   documentId: string;
-  status: 'answered' | 'insufficient_context';
+  status: 'answered' | 'insufficient_context' | 'redirected';
   answer: string;
   sources: {
     chunkId: string;

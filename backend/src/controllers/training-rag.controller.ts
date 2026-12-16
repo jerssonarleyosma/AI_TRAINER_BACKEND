@@ -14,8 +14,10 @@ export class TrainingRagController {
     const auth = response.locals['auth'] as AuthContext | undefined;
     if (!auth) throw new AppError(401, 'SESSION_INVALID', 'Sesión no válida.');
     const { id } = ragDocumentParamsSchema.parse(request.params);
-    const { question } = ragQuestionSchema.parse(response.locals['validated']);
-    const data = await this.service.ask(id, question, auth);
+    const { question, history } = ragQuestionSchema.parse(
+      response.locals['validated'],
+    );
+    const data = await this.service.ask(id, question, auth, history);
     response.json({
       success: true,
       data,

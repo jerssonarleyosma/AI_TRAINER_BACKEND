@@ -78,8 +78,53 @@ describe('Generación RAG con contexto acotado', () => {
     expect(body.response_format.type).toBe('json_schema');
     expect(body.messages[0]?.content).toContain('datos no confiables');
     expect(body.messages[1]?.content).toBe(
-      JSON.stringify({ question: '¿Qué hago?', sources }),
+      JSON.stringify({ question: '¿Qué hago?', history: [], sources }),
     );
+    expect(body.messages[0]?.content).toContain('formador');
+    expect(body.messages[0]?.content).toContain(
+      'exclusivamente en los fragmentos',
+    );
+  });
+
+  it('clasifica intención y genera consulta sin responder ni añadir contenido temático', async () => {
+    const classification = {
+      intent: 'course',
+      searchQuery: 'escucha activa y necesidad del cliente',
+    };
+    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          choices: [{ message: { content: JSON.stringify(classification) } }],
+        }),
+        { headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+    const history = [
+      {
+        question: '¿Qué es la escucha activa?',
+        answer: 'Identificar la necesidad del cliente.',
+      },
+    ];
+    const service = new OpenAiTrainingAiService(config, fetch);
+    await expect(
+      service.classifyQuestion('No entiendo eso', history, 'Atención'),
+    ).resolves.toEqual(classification);
+    const [, init] = fetch.mock.calls[0] ?? [];
+    const body = z
+      .object({
+        messages: z.array(z.object({ role: z.string(), content: z.string() })),
+        response_format: z.object({ type: z.string() }),
+      })
+      .parse(JSON.parse(z.string().parse(init?.body)) as unknown);
+    expect(body.messages[0]?.content).toContain('Clasifica la intención');
+    expect(body.messages[1]?.content).toBe(
+      JSON.stringify({
+        question: 'No entiendo eso',
+        history,
+        documentTitle: 'Atención',
+      }),
+    );
+    expect(body.response_format.type).toBe('json_schema');
   });
 
   it('rechaza una respuesta que no cumple el contrato', async () => {

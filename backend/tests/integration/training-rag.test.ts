@@ -30,6 +30,10 @@ async function harness(enabled = true) {
   };
   const ai = {
     embed: vi.fn().mockResolvedValue([ragEmbedding()]),
+    classifyQuestion: vi.fn().mockResolvedValue({
+      intent: 'course',
+      searchQuery: '¿Cómo valido la identidad?',
+    }),
     answerQuestion: vi.fn().mockResolvedValue({
       supported: true,
       answer: 'Verifica la identidad del cliente.',
@@ -94,6 +98,22 @@ describe('POST preguntas de un curso', () => {
     expect(response.text).not.toMatch(/accessToken|refreshToken|embedding/);
   });
 
+  it('acepta y pasa historial reciente solo como contexto', async () => {
+    const { ask, ai } = await harness();
+    const history = [
+      {
+        question: '¿Qué es la escucha activa?',
+        answer: 'Identificar la necesidad del cliente.',
+      },
+    ];
+    await ask({ question: 'No entiendo eso', history }).expect(200);
+    expect(ai.classifyQuestion).toHaveBeenCalledWith(
+      'No entiendo eso',
+      history,
+      'Manual',
+    );
+  });
+
   it('permanece cerrado por configuración, sin llamar a IA ni al limitador', async () => {
     const { ask, ai, limiter } = await harness(false);
     const response = await ask().expect(503);
@@ -133,6 +153,17 @@ describe('POST preguntas de un curso', () => {
   it.each([
     { question: '' },
     { question: 'x'.repeat(2001) },
+    {
+      question: 'Pregunta válida',
+      history: [{ question: 'anterior', answer: '' }],
+    },
+    {
+      question: 'Pregunta válida',
+      history: Array.from({ length: 7 }, () => ({
+        question: 'Pregunta anterior',
+        answer: 'Respuesta anterior',
+      })),
+    },
     {
       question: 'Pregunta válida',
       context: 'Contexto inyectado por el cliente',

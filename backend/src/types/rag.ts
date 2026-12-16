@@ -1,5 +1,7 @@
 import type {
   RagAnswer,
+  RagClassification,
+  RagConversationTurn,
   RagMatch,
   RagModelAnswer,
 } from '../schemas/rag.schema.js';
@@ -19,9 +21,16 @@ export interface RagRepository {
 
 export interface RagAiGateway {
   embed(chunks: string[], timeoutMs?: number): Promise<number[][]>;
+  classifyQuestion(
+    question: string,
+    history: RagConversationTurn[],
+    documentTitle: string,
+  ): Promise<RagClassification>;
   answerQuestion(
     question: string,
     sources: { id: string; content: string }[],
+    history: RagConversationTurn[],
+    intent: 'social' | 'course',
   ): Promise<RagModelAnswer>;
 }
 
@@ -30,5 +39,6 @@ export interface RagResponder {
     documentId: string,
     question: string,
     auth: AuthContext,
+    history?: RagConversationTurn[],
   ): Promise<RagAnswer>;
 }

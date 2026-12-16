@@ -4,6 +4,7 @@ import {
   ragModelAnswerSchema,
   ragQuestionSchema,
   type RagAnswer,
+  type RagConversationTurn,
 } from '../schemas/rag.schema.js';
 import type {
   RagAiGateway,
@@ -24,12 +25,40 @@ export class TrainingRagService implements RagResponder {
     private readonly chatGuard?: (token: string) => Promise<unknown>,
   ) {}
 
-  private insufficient(documentId: string): RagAnswer {
+  private insufficient(
+    documentId: string,
+    sectionTitles: string[] = [],
+  ): RagAnswer {
+    const sections = [
+      ...new Set(sectionTitles.map((title) => title.trim()).filter(Boolean)),
+    ]
+      .slice(0, 3)
+      .map((title) => title.slice(0, 160));
     return {
       documentId,
       status: 'insufficient_context',
+      answer: sections.length
+        ? `No encuentro en los fragmentos consultados una respuesta exacta. Para seguir estudiando, puedes revisar: ${sections.join(', ')}. ¿Cuál de estos apartados te gustaría repasar?`
+        : 'No encontré información suficiente en este material para responder con seguridad. Si me indicas un apartado del manual, lo revisamos juntos.',
+      sources: [],
+    };
+  }
+
+  private redirected(documentId: string): RagAnswer {
+    return {
+      documentId,
+      status: 'redirected',
       answer:
-        'No encontré información suficiente en este material para responder con seguridad.',
+        'Puedo acompañarte únicamente con el material del curso seleccionado. ¿Qué tema o apartado del manual te gustaría revisar?',
+      sources: [],
+    };
+  }
+
+  private socialWithoutEvidence(documentId: string, title: string): RagAnswer {
+    return {
+      documentId,
+      status: 'answered',
+      answer: `¡Hola! Te doy la bienvenida al material «${title}». Ahora mismo no encuentro contenido suficiente para resumirlo con precisión, pero podemos empezar por cualquier apartado que quieras estudiar.`,
       sources: [],
     };
   }
@@ -38,9 +67,10 @@ export class TrainingRagService implements RagResponder {
     documentId: string,
     question: string,
     auth: AuthContext,
+    history: RagConversationTurn[] = [],
   ): Promise<RagAnswer> {
     const id = z.uuid().parse(documentId);
-    const input = ragQuestionSchema.parse({ question });
+    const input = ragQuestionSchema.parse({ question, history });
     await this.chatGuard?.(auth.accessToken);
     const roles = await this.roles.getForUser(auth.user.id, auth.accessToken);
     const canManage = roles.some((role) =>
@@ -72,7 +102,19 @@ export class TrainingRagService implements RagResponder {
         'El material todavía no está listo para consultas.',
       );
     }
-    const vectors = await this.ai.embed([input.question], 15000);
+    const classification = await this.ai.classifyQuestion(
+      input.question,
+      input.history,
+      document.title,
+    );
+    await this.chatGuard?.(auth.accessToken);
+    if (classification.intent === 'off_topic') return this.redirected(id);
+
+    const searchQuery =
+      classification.intent === 'social'
+        ? `${document.title} temas principales conceptos clave resumen`
+        : classification.searchQuery || input.question;
+    const vectors = await this.ai.embed([searchQuery], 15000);
     const embedding = vectors[0];
     if (
       vectors.length !== 1 ||
@@ -95,6 +137,7 @@ export class TrainingRagService implements RagResponder {
         'La búsqueda del material no está disponible.',
       );
     }
+    await this.chatGuard?.(auth.accessToken);
     const seen = new Set<string>();
     const sources = matches
       .filter((chunk) => Number.isFinite(chunk.similarity))
@@ -115,7 +158,8 @@ export class TrainingRagService implements RagResponder {
         content: chunk.content.slice(0, MAX_CONTEXT_CHARACTERS / 4),
       }));
     if (sources.length === 0) {
-      await this.chatGuard?.(auth.accessToken);
+      if (classification.intent === 'social')
+        return this.socialWithoutEvidence(id, document.title);
       return this.insufficient(id);
     }
 
@@ -124,6 +168,8 @@ export class TrainingRagService implements RagResponder {
       await this.ai.answerQuestion(
         input.question,
         sources.map((chunk) => ({ id: chunk.id, content: chunk.content })),
+        input.history,
+        classification.intent,
       ),
     );
     // Un examen puede haber empezado mientras OpenAI respondía.
@@ -135,7 +181,13 @@ export class TrainingRagService implements RagResponder {
         'Respuesta de IA no válida.',
       );
     }
-    if (!generated.data.supported) return this.insufficient(id);
+    if (!generated.data.supported && classification.intent === 'social')
+      return this.socialWithoutEvidence(id, document.title);
+    if (!generated.data.supported)
+      return this.insufficient(
+        id,
+        sources.map((chunk) => chunk.section_title ?? ''),
+      );
     const cited = [...new Set(generated.data.citations)];
     if (
       cited.length === 0 ||
