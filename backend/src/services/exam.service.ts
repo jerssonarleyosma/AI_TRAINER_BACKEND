@@ -13,6 +13,7 @@ import {
   type ExamReviewMaterial,
   type ExamSuggestion,
 } from '../schemas/exam.schema.js';
+import { AppError } from '../errors/app-error.js';
 import type { ExamRepository } from '../repositories/exam.repository.js';
 
 export interface ExamAi {
@@ -62,7 +63,22 @@ export class ExamService {
     );
   }
 
-  async start(id: string, token: string) {
+  async start(
+    id: string,
+    token: string,
+    progress?: { completedLessons?: number; totalLessons?: number },
+  ) {
+    if (
+      progress?.completedLessons !== undefined &&
+      progress?.totalLessons !== undefined &&
+      progress.completedLessons < progress.totalLessons
+    ) {
+      throw new AppError(
+        409,
+        'LESSONS_INCOMPLETE',
+        'Debes revisar todas las lecciones del curso antes de presentar el examen.',
+      );
+    }
     const attempt = await this.repository.call(
       'training_exam_start',
       { target_document_id: z.uuid().parse(id) },

@@ -45,6 +45,20 @@ try {
   };
   process.once('SIGTERM', shutdown);
   process.once('SIGINT', shutdown);
+  process.on('uncaughtException', (error) => {
+    logger.error({
+      event: 'uncaught_exception',
+      message: error.message,
+      ...(error.stack ? { stack: error.stack } : {}),
+    });
+  });
+  process.on('unhandledRejection', (reason) => {
+    logger.error({
+      event: 'unhandled_rejection',
+      message: reason instanceof Error ? reason.message : String(reason),
+      ...(reason instanceof Error && reason.stack ? { stack: reason.stack } : {}),
+    });
+  });
 } catch (error: unknown) {
   logger.error({ event: 'startup_failed', ...startupFailure(error) });
   process.exitCode = 1;

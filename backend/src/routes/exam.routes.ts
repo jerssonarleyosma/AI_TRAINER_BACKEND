@@ -106,8 +106,24 @@ export function createExamRouter(
     '/documents/:id/start',
     csrf,
     validate(id, 'params'),
-    validate(z.object({}).strict()),
-    handle((req, auth) => service.start(param(req), auth.accessToken)),
+    validate(
+      z
+        .object({
+          completedLessons: z.number().int().nonnegative().optional(),
+          totalLessons: z.number().int().positive().optional(),
+        })
+        .strict(),
+    ),
+    handle((req, auth) =>
+      service.start(
+        param(req),
+        auth.accessToken,
+        req.body as {
+          completedLessons?: number;
+          totalLessons?: number;
+        },
+      ),
+    ),
   );
   router.get(
     '/attempts/:id',

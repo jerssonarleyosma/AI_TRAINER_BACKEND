@@ -31,7 +31,7 @@ export class SessionService {
     private readonly gateway: SessionGateway,
     private readonly store: SessionStore,
     private readonly crypto: SessionCrypto | null,
-  ) {}
+  ) { }
 
   available(): void {
     if (!this.store.configured || !this.crypto) {
@@ -116,9 +116,9 @@ export class SessionService {
         purpose === 'login'
           ? 30 * 24 * 60 * 60
           : Math.min(
-              600,
-              identity.expiresAt - Math.floor(Date.now() / 1000) - 30,
-            );
+            600,
+            identity.expiresAt - Math.floor(Date.now() / 1000) - 30,
+          );
       if (seconds <= 0) throw invalidSession();
       const { cookie, credential } = newSessionCredential();
       await this.store.create({

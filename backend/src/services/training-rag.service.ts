@@ -17,13 +17,38 @@ import type { AuthContext } from '../types/session.js';
 const MIN_SIMILARITY = 0.35;
 const MAX_CONTEXT_CHARACTERS = 12000;
 
+function normalizeSocialText(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[¡!¿?.,;:]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function matchSocialShortcut(question: string, title: string): string | null {
+  const clean = normalizeSocialText(question);
+  if (
+    /^(hola|hola como estas|como estas|buenos dias|buenas tardes|buenas noches|que tal|hey|saludos|buenas)(\s+(profe|tutor|formador|asistente))?$/.test(
+      clean,
+    )
+  ) {
+    return `¡Hola! Todo muy bien por aquí, listo para acompañarte con «${title}». ¿Qué tema quieres que revisemos?`;
+  }
+  if (/^(gracias|muchas gracias|mil gracias|ok|okay|listo|perfecto|vale|entendido|genial|excelente)$/.test(clean)) {
+    return `¡Con gusto! Seguimos cuando quieras con «${title}». ¿Tienes alguna otra pregunta?`;
+  }
+  return null;
+}
+
 export class TrainingRagService implements RagResponder {
   constructor(
     private readonly repository: RagRepository,
     private readonly ai: RagAiGateway,
     private readonly roles: UserRoleReader,
     private readonly chatGuard?: (token: string) => Promise<unknown>,
-  ) {}
+  ) { }
 
   private insufficient(
     documentId: string,
@@ -38,8 +63,8 @@ export class TrainingRagService implements RagResponder {
       documentId,
       status: 'insufficient_context',
       answer: sections.length
-        ? `No encuentro en los fragmentos consultados una respuesta exacta. Para seguir estudiando, puedes revisar: ${sections.join(', ')}. ¿Cuál de estos apartados te gustaría repasar?`
-        : 'No encontré información suficiente en este material para responder con seguridad. Si me indicas un apartado del manual, lo revisamos juntos.',
+        ? `Ese detalle puntual no aparece en el material del curso, pero podemos revisar ${sections.join(', ')}. ¿Por cuál prefieres empezar?`
+        : 'Ese punto específico no está en este manual. Si quieres, dime qué apartado o tema del curso te gustaría repasar.',
       sources: [],
     };
   }
@@ -49,7 +74,7 @@ export class TrainingRagService implements RagResponder {
       documentId,
       status: 'redirected',
       answer:
-        'Puedo acompañarte únicamente con el material del curso seleccionado. ¿Qué tema o apartado del manual te gustaría revisar?',
+        'En esta aula te acompaño solo con los temas del curso actual. ¿Qué parte del manual te gustaría revisar?',
       sources: [],
     };
   }
@@ -58,7 +83,7 @@ export class TrainingRagService implements RagResponder {
     return {
       documentId,
       status: 'answered',
-      answer: `¡Hola! Te doy la bienvenida al material «${title}». Ahora mismo no encuentro contenido suficiente para resumirlo con precisión, pero podemos empezar por cualquier apartado que quieras estudiar.`,
+      answer: `¡Hola! Todo muy bien por aquí, listo para acompañarte con «${title}». ¿Qué tema quieres revisar hoy?`,
       sources: [],
     };
   }
@@ -102,6 +127,17 @@ export class TrainingRagService implements RagResponder {
         'El material todavía no está listo para consultas.',
       );
     }
+
+    const socialReply = matchSocialShortcut(input.question, document.title);
+    if (socialReply) {
+      return {
+        documentId: id,
+        status: 'answered',
+        answer: socialReply,
+        sources: [],
+      };
+    }
+
     const classification = await this.ai.classifyQuestion(
       input.question,
       input.history,
@@ -189,6 +225,14 @@ export class TrainingRagService implements RagResponder {
         sources.map((chunk) => chunk.section_title ?? ''),
       );
     const cited = [...new Set(generated.data.citations)];
+    if (cited.length === 0 && classification.intent === 'social') {
+      return {
+        documentId: id,
+        status: 'answered',
+        answer: generated.data.answer,
+        sources: [],
+      };
+    }
     if (
       cited.length === 0 ||
       cited.some((chunkId) => !sources.some((chunk) => chunk.id === chunkId))

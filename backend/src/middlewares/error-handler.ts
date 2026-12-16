@@ -31,7 +31,7 @@ function normalizeError(error: unknown): AppError {
 }
 
 export function createErrorHandler(log: Logger): ErrorRequestHandler {
-  return (error: unknown, _request, response, next) => {
+  return (error: unknown, request, response, next) => {
     if (response.headersSent) {
       next(error);
       return;
@@ -40,7 +40,15 @@ export function createErrorHandler(log: Logger): ErrorRequestHandler {
     if (normalized.code === 'SESSION_BUSY')
       response.setHeader('Retry-After', '1');
     if (normalized.statusCode >= 500) {
-      log.error({ event: 'request_failed', statusCode: normalized.statusCode });
+      log.error({
+        event: 'request_failed',
+        statusCode: normalized.statusCode,
+        method: request.method,
+        path: request.path,
+        errorCode: normalized.code,
+        message: error instanceof Error ? error.message : normalized.message,
+        ...(error instanceof Error && error.stack ? { stack: error.stack } : {}),
+      });
     }
     const body: ApiError = {
       success: false,

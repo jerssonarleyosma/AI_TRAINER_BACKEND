@@ -19,8 +19,15 @@ interface LogEntry {
     | 'auth_readiness_passed'
     | 'auth_readiness_failed'
     | 'training_ai_failed'
-    | 'training_database_failed';
+    | 'training_database_failed'
+    | 'uncaught_exception'
+    | 'unhandled_rejection';
   statusCode?: number;
+  method?: string;
+  path?: string;
+  errorCode?: string;
+  message?: string;
+  stack?: string;
   port?: number;
   check?: AuthReadinessStage;
   code?: DatabaseDiagnosticCode;
