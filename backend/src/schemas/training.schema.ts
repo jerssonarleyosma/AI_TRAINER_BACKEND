@@ -29,6 +29,8 @@ function isSafeFileName(value: string): boolean {
   );
 }
 
+export const documentAudienceSchema = z.enum(['training', 'staff', 'all']);
+
 export const createUploadSchema = z
   .object({
     title: z.string().trim().min(1).max(200),
@@ -39,6 +41,7 @@ export const createUploadSchema = z
       .min(1)
       .max(100)
       .regex(/^[\p{L}\p{N}][\p{L}\p{N} ._-]*$/u),
+    audience: documentAudienceSchema.optional().default('training'),
     fileName: z.string().trim().min(1).max(255).refine(isSafeFileName),
     mimeType: trainingMimeTypeSchema,
     fileSize: z.number().int().min(1).max(MAX_TRAINING_FILE_SIZE),
@@ -56,6 +59,12 @@ export const createUploadSchema = z
   });
 
 export const emptyObjectSchema = z.object({}).strict();
+
+export const updateAudienceSchema = z
+  .object({
+    audience: documentAudienceSchema,
+  })
+  .strict();
 
 export const trainingAssignmentSchema = z
   .object({
@@ -130,6 +139,7 @@ export const trainingDocumentSchema = z.object({
   mimeType: trainingMimeTypeSchema,
   fileSize: z.number().int(),
   status: z.enum(['uploaded', 'processing', 'ready', 'published', 'error']),
+  audience: documentAudienceSchema.default('training'),
   errorMessage: z.string().nullable(),
   createdBy: z.uuid(),
   createdAt: z.iso.datetime({ offset: true }),
@@ -179,7 +189,9 @@ export const curriculumSchema = z.object({
   quizzes: z.array(quizSchema),
 });
 
+export type DocumentAudience = z.infer<typeof documentAudienceSchema>;
 export type CreateUploadInput = z.infer<typeof createUploadSchema>;
+export type UpdateAudienceInput = z.infer<typeof updateAudienceSchema>;
 export type LessonUpdateInput = z.infer<typeof lessonUpdateSchema>;
 export type QuizUpdateInput = z.infer<typeof quizUpdateSchema>;
 export type QuizSubmissionInput = z.infer<typeof quizSubmissionSchema>;

@@ -11,6 +11,7 @@ const document: TrainingDocument = {
   mimeType: 'application/pdf',
   fileSize: 1024,
   status: 'uploaded',
+  audience: 'training',
   errorMessage: null,
   createdBy: '00000000-0000-4000-8000-000000000002',
   createdAt: '2026-12-09T10:00:00Z',

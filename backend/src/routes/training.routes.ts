@@ -13,6 +13,7 @@ import {
   quizUpdateSchema,
   quizSubmissionSchema,
   trainingAssignmentSchema,
+  updateAudienceSchema,
 } from '../schemas/training.schema.js';
 import type { SessionService } from '../services/session.service.js';
 import type { TrainingIngestionService } from '../services/training-ingestion.service.js';
@@ -26,9 +27,10 @@ import {
 } from '../schemas/rag.schema.js';
 import { limitRagQuestions } from '../middlewares/rag-rate-limit.js';
 import { AppError } from '../errors/app-error.js';
+import { requireCohortDocumentAccess } from '../middlewares/cohort-access.middleware.js';
 
 const managers = ['admin', 'formador'] as const;
-const allTrainingRoles = ['admin', 'formador', 'asesor'] as const;
+const allTrainingRoles = ['admin', 'formador', 'asesor', 'staff'] as const;
 
 export function createTrainingRouter(
   config: Environment,
@@ -126,9 +128,17 @@ export function createTrainingRouter(
     validate(emptyObjectSchema),
     controller.publish,
   );
+  router.patch(
+    '/documents/:id/audience',
+    csrf,
+    requireRole(userRoles, managers),
+    validate(updateAudienceSchema),
+    controller.updateAudience,
+  );
   router.get(
     '/documents/:id/curriculum',
     requireRole(userRoles, allTrainingRoles),
+    requireCohortDocumentAccess(config),
     controller.curriculum,
   );
   router.patch(

@@ -7,6 +7,7 @@ import type {
   LessonUpdateInput,
   QuizUpdateInput,
   QuizSubmissionInput,
+  UpdateAudienceInput,
 } from '../schemas/training.schema.js';
 import type { AuthContext } from '../types/session.js';
 import type { TrainingIngestionService } from '../services/training-ingestion.service.js';
@@ -14,6 +15,7 @@ import type { TrainingIngestionService } from '../services/training-ingestion.se
 type TrainingLocals = {
   auth: AuthContext;
   validated: unknown;
+  roles?: string[];
 };
 
 function documentId(value: string | undefined): string {
@@ -31,7 +33,7 @@ function authContext(response: Parameters<RequestHandler>[1]): AuthContext {
 }
 
 export class TrainingController {
-  constructor(private readonly service: TrainingIngestionService) {}
+  constructor(private readonly service: TrainingIngestionService) { }
 
   uploadUrl: RequestHandler<
     Record<string, string>,
@@ -168,14 +170,41 @@ export class TrainingController {
     TrainingLocals
   > = async (request, response) => {
     const auth = authContext(response);
+    const roles = response.locals.roles ?? [];
+    const isStaffOnly =
+      roles.includes('staff') &&
+      !roles.includes('admin') &&
+      !roles.includes('formador');
     const curriculum = await this.service.getCurriculum(
       documentId(request.params['id']),
       auth.accessToken,
+      isStaffOnly,
     );
     response.json({
       success: true,
       data: curriculum,
       message: 'Currículo formativo',
+    });
+  };
+
+  updateAudience: RequestHandler<
+    Record<string, string>,
+    unknown,
+    unknown,
+    Record<string, unknown>,
+    TrainingLocals
+  > = async (request, response) => {
+    const auth = authContext(response);
+    const input = response.locals.validated as UpdateAudienceInput;
+    const document = await this.service.updateAudience(
+      documentId(request.params['id']),
+      input.audience,
+      auth.accessToken,
+    );
+    response.json({
+      success: true,
+      data: { document },
+      message: 'Audiencia actualizada',
     });
   };
 

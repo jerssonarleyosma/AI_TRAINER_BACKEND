@@ -1,5 +1,8 @@
 import { z } from 'zod';
-import { createUserDataClient } from '../config/supabase.js';
+import {
+  createAdminSupabaseClient,
+  createUserDataClient,
+} from '../config/supabase.js';
 import { AppError } from '../errors/app-error.js';
 import type { Environment } from '../schemas/env.schema.js';
 import {
@@ -8,6 +11,7 @@ import {
   type AdminRoleCount,
   type AdminRoleDirectoryReader,
   type AdminRoleUser,
+  type CreateAdminUserInput,
 } from '../types/admin-directory.js';
 
 const roleCountRowsSchema = z.array(
@@ -61,8 +65,10 @@ export class SupabaseAdminRolesRepository implements AdminRoleDirectoryReader {
 
     const counts: Record<AdminRole, number> = {
       admin: 0,
+      gerente: 0,
       formador: 0,
       asesor: 0,
+      staff: 0,
     };
     for (const row of rows.data) counts[row.role_name] = row.user_count;
     return adminRoles.map((role) => ({ role, userCount: counts[role] }));
@@ -88,5 +94,91 @@ export class SupabaseAdminRolesRepository implements AdminRoleDirectoryReader {
       lastName: row.last_name,
       avatarUrl: safeAvatarUrl(row.avatar_url),
     }));
+  }
+
+  async setUserRole(
+    userId: string,
+    role: AdminRole,
+    accessToken: string,
+  ): Promise<void> {
+    const response = await createUserDataClient(
+      this.config,
+      accessToken,
+      this.fetchImplementation,
+    )
+      .rpc('admin_set_user_role', {
+        target_user_id: userId,
+        target_role: role,
+      })
+      .abortSignal(AbortSignal.timeout(6000));
+    if (response.error) {
+      throw new AppError(
+        400,
+        'ADMIN_ROLE_UPDATE_FAILED',
+        response.error.message || 'No se pudo actualizar el rol del usuario.',
+      );
+    }
+  }
+
+  async createUser(
+    input: CreateAdminUserInput,
+    accessToken: string,
+  ): Promise<AdminRoleUser> {
+    if (!this.config.SUPABASE_SERVICE_ROLE_KEY?.trim()) {
+      throw new AppError(
+        503,
+        'ADMIN_CREATE_UNAVAILABLE',
+        'Falta configurar SUPABASE_SERVICE_ROLE_KEY en el backend.',
+      );
+    }
+
+    const adminClient = createAdminSupabaseClient(
+      this.config,
+      this.fetchImplementation,
+    );
+    const { data, error } = await adminClient.auth.admin.createUser({
+      email: input.email,
+      password: input.password,
+      email_confirm: true,
+      user_metadata: {
+        given_name: input.firstName,
+        family_name: input.lastName,
+      },
+    });
+    if (error || !data.user) {
+      const msg = error?.message ?? 'No se pudo crear el usuario.';
+      const status = msg.toLowerCase().includes('already') ? 409 : 400;
+      throw new AppError(status, 'ADMIN_USER_CREATE_FAILED', msg);
+    }
+
+    await this.setUserRole(data.user.id, input.role, accessToken);
+    return {
+      id: data.user.id,
+      firstName: input.firstName,
+      lastName: input.lastName,
+      avatarUrl: null,
+    };
+  }
+
+  async deleteUser(userId: string): Promise<void> {
+    if (!this.config.SUPABASE_SERVICE_ROLE_KEY?.trim()) {
+      throw new AppError(
+        503,
+        'ADMIN_DELETE_UNAVAILABLE',
+        'Falta configurar SUPABASE_SERVICE_ROLE_KEY en el backend.',
+      );
+    }
+    const adminClient = createAdminSupabaseClient(
+      this.config,
+      this.fetchImplementation,
+    );
+    const { error } = await adminClient.auth.admin.deleteUser(userId);
+    if (error) {
+      throw new AppError(
+        400,
+        'ADMIN_USER_DELETE_FAILED',
+        error.message || 'No se pudo eliminar el usuario.',
+      );
+    }
   }
 }

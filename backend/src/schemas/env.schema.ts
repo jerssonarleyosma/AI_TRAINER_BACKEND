@@ -68,6 +68,7 @@ export const envSchema = z
         /^sb_publishable_[A-Za-z0-9_-]+$/,
         'Se requiere una clave publicable moderna.',
       ),
+    SUPABASE_SERVICE_ROLE_KEY: optionalValue(z.string().trim().min(20).max(512)),
     AUTH_COOKIE_SECRET: z
       .string()
       .regex(

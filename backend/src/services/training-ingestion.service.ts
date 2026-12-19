@@ -3,6 +3,7 @@ import { AppError } from '../errors/app-error.js';
 import {
   MAX_TRAINING_FILE_SIZE,
   type CreateUploadInput,
+  type DocumentAudience,
   type LessonUpdateInput,
   type QuizUpdateInput,
   type QuizSubmissionInput,
@@ -119,8 +120,17 @@ export class TrainingIngestionService {
   getCurriculum(
     documentId: string,
     accessToken: string,
+    isStaffOnly = false,
   ): Promise<TrainingCurriculum> {
-    return this.repository.getCurriculum(documentId, accessToken);
+    return this.repository.getCurriculum(documentId, accessToken, isStaffOnly);
+  }
+
+  updateAudience(
+    documentId: string,
+    audience: DocumentAudience,
+    accessToken: string,
+  ): Promise<TrainingDocument> {
+    return this.repository.updateAudience(documentId, audience, accessToken);
   }
 
   updateLesson(

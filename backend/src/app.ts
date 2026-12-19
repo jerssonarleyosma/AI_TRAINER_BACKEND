@@ -5,6 +5,8 @@ import { createErrorHandler } from './middlewares/error-handler.js';
 import { notFound } from './middlewares/not-found.js';
 import { apiRouter } from './routes/index.js';
 import { createAuthRouter } from './routes/auth.routes.js';
+import { createCampaignsRouter } from './routes/campaigns.routes.js';
+import { createCohortsRouter } from './routes/cohorts.routes.js';
 import { createTrainingRouter } from './routes/training.routes.js';
 import { SupabaseAuthRepository } from './repositories/auth.repository.js';
 import { SupabaseTrainingRepository } from './repositories/training.repository.js';
@@ -126,6 +128,14 @@ export function createApp(
       adminDashboard,
       adminRoleDirectory,
     ),
+  );
+  app.use(
+    '/api/campaigns',
+    createCampaignsRouter(config, sessions, userRoleReader),
+  );
+  app.use(
+    '/api/cohorts',
+    createCohortsRouter(config, sessions, userRoleReader),
   );
   app.use(
     '/api/training',

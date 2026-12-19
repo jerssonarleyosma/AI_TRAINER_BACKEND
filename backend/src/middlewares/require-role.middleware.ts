@@ -3,7 +3,7 @@ import { AppError } from '../errors/app-error.js';
 import type { UserRoleReader } from '../types/roles.js';
 import type { AuthContext } from '../types/session.js';
 
-export type TrainingRole = 'admin' | 'formador' | 'asesor';
+export type TrainingRole = 'admin' | 'gerente' | 'formador' | 'asesor' | 'staff';
 
 export function requireRole(
   userRoles: UserRoleReader,
@@ -30,6 +30,7 @@ export function requireRole(
         'No tienes permiso para esta operación',
       );
     }
+    response.locals['roles'] = assignedRoles;
     next();
   };
 }

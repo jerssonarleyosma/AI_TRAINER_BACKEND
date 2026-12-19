@@ -13,6 +13,7 @@ import {
   curriculumSchema,
   trainingDocumentSchema,
   type CreateUploadInput,
+  type DocumentAudience,
   type LessonUpdateInput,
   type QuizUpdateInput,
   type TrainingCurriculum,
@@ -21,13 +22,14 @@ import {
 
 const bucketName = 'training-materials';
 const documentFields =
-  'id,title,description,campaign,storage_path,file_name,mime_type,file_size,status,error_message,created_by,created_at,updated_at';
+  'id,title,description,campaign,audience,storage_path,file_name,mime_type,file_size,status,error_message,created_by,created_at,updated_at';
 
 const databaseDocumentSchema = z.object({
   id: z.uuid(),
   title: z.string(),
   description: z.string().nullable(),
   campaign: z.string(),
+  audience: z.enum(['training', 'staff', 'all']).optional().default('training'),
   storage_path: z.string(),
   file_name: z.string(),
   mime_type: z.string(),
@@ -91,6 +93,7 @@ function toDocument(row: unknown): TrainingDocument {
     mimeType: value.mime_type,
     fileSize: value.file_size,
     status: value.status,
+    audience: value.audience,
     errorMessage: value.error_message,
     createdBy: value.created_by,
     createdAt: value.created_at,
@@ -131,6 +134,7 @@ export class SupabaseTrainingRepository {
         title: input.title,
         description: input.description ?? null,
         campaign: input.campaign,
+        audience: input.audience ?? 'training',
         storage_path: storagePath,
         file_name: input.fileName,
         mime_type: input.mimeType,
@@ -470,12 +474,35 @@ export class SupabaseTrainingRepository {
     return toDocument(data);
   }
 
+  async updateAudience(
+    documentId: string,
+    audience: DocumentAudience,
+    accessToken: string,
+  ): Promise<TrainingDocument> {
+    const { data, error } = await this.client(accessToken)
+      .from('training_documents')
+      .update({ audience })
+      .eq('id', documentId)
+      .select(documentFields)
+      .maybeSingle();
+    if (error) throw databaseFailure();
+    if (!data) {
+      throw new AppError(
+        404,
+        'TRAINING_DOCUMENT_NOT_FOUND',
+        'No se encontró el material formativo.',
+      );
+    }
+    return toDocument(data);
+  }
+
   async getCurriculum(
     documentId: string,
     accessToken: string,
+    isStaffOnly = false,
   ): Promise<TrainingCurriculum> {
     const response = await this.client(accessToken).rpc(
-      'training_get_curriculum',
+      isStaffOnly ? 'staff_get_curriculum' : 'training_get_curriculum',
       { target_document_id: documentId },
     );
     if (response.error) {

@@ -45,6 +45,9 @@ async function harness(roles = ['admin']) {
         avatarUrl: 'https://example.com/avatar.png',
       },
     ]),
+    setUserRole: vi.fn(),
+    createUser: vi.fn(),
+    deleteUser: vi.fn(),
   };
   const app = createApp(
     { info: vi.fn(), error: vi.fn() },

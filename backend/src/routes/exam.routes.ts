@@ -5,6 +5,7 @@ import type { SessionService } from '../services/session.service.js';
 import type { ExamService } from '../services/exam.service.js';
 import type { LoginRateLimiter } from '../repositories/login-rate-limit.repository.js';
 import { authenticate } from '../middlewares/authenticate.js';
+import { requireCohortDocumentAccess } from '../middlewares/cohort-access.middleware.js';
 import { requireCsrf } from '../middlewares/csrf.js';
 import { validate } from '../middlewares/validate.js';
 import { AuthCookies } from '../utils/auth-cookies.js';
@@ -106,6 +107,7 @@ export function createExamRouter(
     '/documents/:id/start',
     csrf,
     validate(id, 'params'),
+    requireCohortDocumentAccess(config),
     validate(
       z
         .object({
